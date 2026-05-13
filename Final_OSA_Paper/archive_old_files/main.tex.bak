@@ -1,0 +1,312 @@
+\documentclass[12pt]{article}
+
+% Set page size and margins
+\usepackage[letterpaper,top=1in,bottom=1in,left=1in,right=1in]{geometry}
+
+% Set line spacing
+\renewcommand{\baselinestretch}{1.2}  % line spacing throughout document
+\setlength{\skip\footins}{2em} % space between text and footnote
+
+% Useful packages
+\usepackage{lipsum} % to generate filler text to help visualize formatting
+\usepackage{amsmath}  % for math
+\usepackage{amsfonts}
+
+\usepackage{graphicx} % for including figures
+\usepackage{booktabs} % for nice-looking tables
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage[colorlinks=true, allcolors=blue]{hyperref} % for hyperlinks/references
+\usepackage[skip=1.em]{parskip}  % leave vertical space between paragraphs
+\usepackage{natbib}  % for bibliography
+   \bibpunct{(}{)}{;}{a}{}{,}  % remove comma b/t author and year in citations to match ASA style
+\usepackage{titlesec} % to adjust heading styles
+    \titlelabel{\thetitle.\quad}  % add period after section number
+\usepackage{algorithm} % for pseudocode/algorithms
+\usepackage{algpseudocode} % for pseudocode/algorithms
+\usepackage{listings}
+\usepackage{xcolor}
+
+% Adjusting abstract format
+\renewenvironment{quote}
+    {\small\list{}{\rightmargin=.5cm \leftmargin=.5cm}% change margins
+    \item\relax}
+    {\endlist}
+\renewenvironment{abstract} 
+    {\begin{quote}
+    \noindent \rule{\linewidth}{.5pt}\par{\bfseries \abstractname.}}
+    {\newline\medskip\noindent \rule{\linewidth}{.5pt}
+    \end{quote}
+    }
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  numbers=left,
+  numberstyle=\tiny,
+  showstringspaces=false,
+  tabsize=2,
+  columns=fullflexible,
+  captionpos=b
+}
+
+
+\begin{document}  % ----------------------------------------------------------------------------
+
+% Heading
+\title{\textbf{Predicting Optimal Shooting Arcs in Basketball} \\[6pt]}
+
+\author{\textbf{Monica Liu, Andrew Sun, Aaron Wu} \\[6pt]
+    \normalsize \textit{Faculty Mentors: Dr.\ Scott Powers\thanks{Assistant Professor, Rice University, Department of Sport Management}, Dr.\ Elizabeth McGuffey\thanks{Associate Teaching Professor, Rice University, Department of Statistics}, and Veronica Patterson\thanks{PhD Student, Rice University, Department of Statistics}}}
+
+\date{\today}  % you can change this if you want a specific date to print
+
+\maketitle
+
+% \b{NOTES ON WHAT WE NEED TO DO}
+% \begin{itemize}
+%     \item Abstract
+    
+%     \item 1. Introduction: Combine previous paragraphs from the project proposal, integrating advice from Dr. McGuffey and Veronica, as well as advice from Dr. Powers. Dr. McGuffey recommended we "improve the flow" of our background/introduction, explaining things more and thinking of better topic sentences. Dr. Powers also gave us some more relevant papers for us to think about as we work.
+%     \item 2. Data Description: This section will contain extra information about the types of data cleaning we did. It will include information about how we discovered inconsistencies in the datasets we found, and how we fixed them. 
+%     \item 3. Methods: Very rigorous discussion of a methods outline. Should include our primary statistical methods, and include some mathematical formulations motivating our work.
+%     \item 4. Results: Preliminary results should be accomplished, at least being able to recreate some subset of previous works suggested by Dr. Powers using our dataset. 
+%     \item 5. Discussion: NOT REQUIRED FOR NOW.
+%     \item References: Use the references we discussed last time and add new references Dr. Powers sent us (Basketball shooting performance is maximized by individual-specific optimal release strategies) and other related paper (i.e. The Relationship of Intra-Individual Release Variability with Distance and Shooting Performance in Basketball).
+% \end{itemize}
+
+
+% Abstract
+\begin{abstract}
+Basketball shooting outcomes depend on the physical motion of the ball during a shot. Recent tracking data allows the full trajectory of a basketball to be observed over time, creating new opportunities for statistical analysis. The goal of this project is to study how shot trajectories relate to shot success while accounting for differences between individual players. We represent each jump shot as a smooth function of time and relate trajectory shape to the probability that a shot is made using functional data analysis and hierarchical modeling. Our approach begins with simple baseline models and extends to player specific analyses that allow comparison across shooters. Preliminary results indicate that optimal release strategies vary significantly across players, with effective shooting arcs differing by individual rather than following a universal standard.
+\end{abstract}
+
+\newpage
+
+% Body of paper
+\section{Introduction}
+In basketball, scoring is largely dependent on a player's ability to shoot the ball through the hoop. Since shooting accounts for the majority of points scored in a game, it becomes the most important aspect of basketball performance. Out of all of the different types of shots, the jump shot, where a player releases the ball at the peak of their jump while airborne, is the dominant scoring technique in modern basketball. Unlike free throws, which are taken from a fixed position without defensive pressure, or layups, which are close-range attempts near the basket, jump shots are attempted from many different distances and under several different conditions, such as defense, fatigue, and time pressure.
+
+Understanding how to make jump shots successful is a motivation for many different groups. Coaches can use the knowledge to provide feedback for players on shooting mechanics by helping them adjust their release angles or shot speeds to improve success rates. Player development specialists can identify which parts of a player's shooting forms are most correlated with making shots versus missing them. Front office personnel may benefit from knowing whether a player's shooting mechanics can be improved or if they are already optimizing their abilities to evaluate talent. Sports scientists can refine physics-based models of optimal shooting by comparing theoretical predictions to real-game performance.
+
+A jump shot is characterized by several biomechanical variables  that combined determine its trajectory, and ultimately, its success. The release angle is the angle the ball leaves the shooter's hand relative to the horizontal axis. The release speed is how fast the ball is traveling at release. Together, these combine to form the trajectory, the three-dimensional flight path it follows through the air. Additional features, like the shot's apex height (the maximum height reached by the ball) and the entry angle (the angle at which the ball approaches the rim), are also features that influence success. Any small tweak in any of these parameters can change a made shot into a missed shot, especially with an increase in shooting distance. 
+
+Research on optimal shooting mechanics has evolved through several different phases, each adding on important insights. Early research on shooting utilized physics-based models to determine optimal release conditions under idealized assumptions. For example, \citet{hamilton1997} analyzed free-throw trajectories and found that a high-arc shot with a 60-degree release angle and release speed of 7.3 m/s under standard conditions maximize the margin of error. Similarly, \citet{amaro2025} used physics-based simulations to show that an optimal launch angle in the low-50-degree range, combined with moderate backspin, enhances rim clearance and tolerance to minor variations in angle and speed. While these results provide a useful baseline and establish that higher arcs generally offer greater error tolerance, they do not account for player-specific differences in height, strength, shooting form, or game-time conditions.
+
+More recent research has incorporated human motor variability into the optimization framework. \citet{nakano2020} used motion capture simulations to show that free-throw shooters select release parameters close to the minimum-speed solution, minimizing errors arising from tiny changes in release points. \citet{mullineaux2010} found that successful free throws show greater consistency in shooting mechanics, especially in the coordination patterns just before release, suggesting that shot success depends on average mechanics and execution variability. \citet{okazaki2012} showed distance-driven tradeoffs in jump-shot mechanics, indicating that as shooting distance increases, players reduce release angle while increasing release speed, creating an accuracy-velocity tradeoff that makes long-range shooting more sensitive to mechanical variations.
+
+The advent of player-tracking technology has enabled data-driven approaches that complement physics-based models. \citet{dalygrafstein2019} proposed a Bayesian method that uses post-release ball-tracking information to compute shot success probability based on trajectory features like entry angle, depth, and left-right accuracy. By applying the Rao-Blackwell Theorem to traditional field goal percentage, they developed a new measure (RB-FG\%) that offers better predictive performance for future shots. Following work by \citet{dalygrafsteinbornn2021} showed that trajectory-based features contain meaningful information about shooter skill not captured by traditional box score statistics, motivating modeling approaches that link arc features directly to make probability.
+
+These developments build up to the most relevant part of our project: the individual-specific optimization framework of \citet{slegers2022}. Their study challenges the notion of a universal optimal shooting arc by investigating whether basketball shooting performance is maximized through individual-specific optimal release strategies rather than universal mechanics. Using computational modeling that incorporates both projectile physics and player-specific biomechanical constraints, Slegers et al.\ simulated thousands of shot attempts across a range of release conditions for individual players. Their key findings were threefold. First, optimal release angle, release velocity, and entry angle vary a lot across individual players due to differences in physical attributes like height, arm length, and release point. Second, prescribing a single ''one-size-fits-all'' optimal release strategy for all players is suboptimal as players achieve higher success rates when adopting release parameters tailored to their individual biomechanical constraints. Third, the variation in player-specific optimization is not necessarily random but systematically related to measurable physical differences between players.
+
+The Slegers framework provides the foundation for our project in several ways. It establishes that player-level heterogeneity in optimal shooting mechanics is not something to glance over but a fundamental feature of basketball shooting that should be modeled. It demonstrates that the search for optimal release conditions should account for the fact that the optimal target release parameters are not those that maximize success under perfect execution, but instead those that maximize expected success given realistic variability in release execution. Finally, it motivates a hierarchical modeling approach that estimates player-specific optimal arcs while still allowing for population-level inference about general principles of effective shooting. Our project extends this framework from controlled simulation studies to in-game NBA tracking data, where shot attempts vary in distance, location, and defensive context, which means we need to have a more flexible statistical modeling to untangle the release–success relationship from confounding factors.
+
+From the analysis of the literature, it is evident that there are two major concepts that have been highlighted by the literature. Firstly, physics and mechanics have been in favor of higher arcs since they have a higher error tolerance compared to lower arcs, especially in controlled shots like free throws. Secondly, in terms of live jump shots, the arc is only a part of the whole multidimensional action that is influenced by the player and the situational context. This complexity means that we need to use probabilistic models that use tracking data to capture the relationship between trajectory features and shot success while accounting for player-specific and contextual variation. Our project builds on this pre-existing foundation by combining trajectory-based feature extraction with hierarchical modeling to identify individualized optimal shooting arcs.
+
+The goal of this project is to understand how basketball shot trajectories relate to shot success while accounting for differences between players. We isolate each jump shot by identifying release and endpoint times in the tracking data, then represent the resulting ball path as a smooth curve over time. Using these trajectories, we study how features such as release angle, release speed, and apex height relate to the probability that a shot is made. Our main objective is to identify player-specific shooting arcs associated with higher success rates and to demonstrate that effective shooting patterns vary by player rather than following a single standard. By modeling each player's distribution of release characteristics and estimating player-specific optimal release targets that account for execution variability, we hope to show how closely players center their shots around their own predicted optimum.
+
+The remainder of this paper is organized as follows. Section 2 describes the NBA SportVU tracking data and shot logs, including the structure of the dataset, key variables, and data quality issues. Section 3 presents our methodological framework, covering shot isolation and release-time alignment, trajectory smoothing and feature extraction, shot-success modeling using gradient boosted trees, player-specific release distribution modeling, and the optimization procedure for estimating player-specific optimal release targets. Section 4 presents preliminary results, including descriptive summaries, model performance, and player-specific comparisons. Section 5 discusses the implications of our findings, limitations of the current approach, and directions for future work.
+
+\section{Data Description}
+
+\subsubsection*{a. Data Source and Structure}
+The main data source is the NBA SportVU tracking movement dataset: \url{https://github.com/sealneaward/nba-movement-data/tree/master} \citep{seward_nba_movement_data_2018}. The dataset contains tracking and play-by-play (PBP) information for all 1,230 regular-season NBA games in the 2015-2016 NBA season. SportVU tracking records player and ball locations at 25 frames per second, or about every 0.04 seconds, while the PBP logs provide event-level information, such as shot attempts, makes/misses, game clock time, and event IDs. We use the PBP data to identify shot attempts and outcomes, and the SportVU tracking data to reconstruct shot trajectories and derive release characteristics, such as release angle, release speed, and release height.
+
+The data is organized by game. For each game, the dataset includes a PBP-style events table that contains variables, such as shot outcomes, event IDs, timestamps, player IDs, and others, and SportVU movement sequences containing frame-level tracking data. At the frame level, each SportVU snapshot contains 11 tracked objects: 10 players with court coordinates $(x,y)$ and the ball with coordinates $(x,y,z)$, where $z$ defines the ball height above the floor in feet. For the purposes of our project, the primary shot for our final modeling dataset is a three-point shot. Each shot attempt is connected to a short segment of frame-level tracking data used to estimate release timing and trajectory-based features.
+
+A key issue we found is that PBP timestamps are hand-recorded and may lag the true shot release by several seconds. In addition, SportVU movement event windows overlap naturally, so relying only on event IDs to isolate a shot can incorrectly capture frames from any number of nearby shot attempts. Because our project depends on release-level trajectory features, we developed a pre-processing procedure (described in the Methods section) to identify more accurate shot release times directly from the ball trajectory in the tracking data. 
+
+\subsubsection*{b. Response Variable and Predictors}
+Our primary response variable is
+\begin{itemize}
+    \item \texttt{SHOT\_MADE\_FLAG}: indicator of shot success (1 = made, 0 = missed).
+\end{itemize}
+
+\subsubsection*{c. Variables from Shot Logs / Play-by-Play}
+Potential predictors from the PBP include
+\begin{itemize}
+    \item \texttt{PLAYER\_ID}: unique player identifier
+    \item \texttt{GAME\_ID}: unique game identifier
+    \item \texttt{GAME\_EVENT\_ID}: event identifier used for linking to tracking segments
+    \item \texttt{PERIOD}: game quarter (1-4, and overtime periods if they occur)
+    \item \texttt{MINUTES\_REMAINING}, \texttt{SECONDS\_REMAINING}: game clock remaining within period
+    \item \texttt{SHOT\_CLOCK}: shot clock time remaining (seconds)
+    \item \texttt{LOC\_X}, \texttt{LOC\_Y}: shot location coordinates (feet)
+    \item \texttt{SHOT\_DISTANCE}: shot distance (feet)
+    \item \texttt{SHOT\_TYPE}/\texttt{EVENTMSGTYPE}: variable used to filter specifically for three-point attempts
+\end{itemize}
+
+\subsubsection*{d. Variables from SportVU Tracking}
+Variables derived from the frame-level SportVU tracking data after release-time alignment include
+\begin{itemize}
+    \item \texttt{SHOT\_TIME}: shot clock time remaining at release (seconds)
+    \item \texttt{RELEASE\_POSITION}: $(x_0, y_0, z_0)$ at \texttt{SHOT\_TIME} (feet)
+    \item \texttt{RELEASE\_ANGLE}: launch angle of the ball trajectory at release (degrees)
+    \item \texttt{RELEASE\_SPEED}: estimated ball speed at release (feet/second)
+    \item \texttt{APEX\_HEIGHT}: maximum ball height during the shot trajectory (feet)
+    \item \texttt{ENTRY\_ANGLE}: angle of approach near the rim (degrees)
+\end{itemize}
+
+In the primary predictive model, the response is \texttt{SHOT\_MADE\_FLAG}. Predictors will include a subset of release features, such as $\theta, v, z_0$, etc, and contextual features, such as shot distance, court location, defender distance, etc, with player identity used to estimate player-specific release distributions and compare player-specific optimizations.
+
+\begin{table}[htbp]
+\centering
+\caption{Data summary and analytic sample overview (pilot sample: 2 games)}
+\label{tab:table1}
+
+\begin{subtable}[t]{0.75\textwidth}
+\centering
+\caption{Sample construction summary}
+\begin{tabular}{lrr}
+\toprule
+Sample & N & Make rate (\%) \\
+\midrule
+All shots (refined) & 279 & 42.7 \\
+Jump shots & 181 & 35.4 \\
+3PT jump shots & 82 & 29.3 \\
+\bottomrule
+\end{tabular}
+\end{subtable}
+
+\vspace{0.8em}
+
+\begin{subtable}[t]{0.75\textwidth}
+\centering
+\caption{Summary statistics for analytic sample (3PT jump shots)}
+\begin{tabular}{lrrrr}
+\toprule
+Variable & Mean & SD & Median & IQR \\
+\midrule
+Shot distance (ft) & 24.134 & 1.245 & 24.000 & 1.750 \\
+LOC\_X (ft) & 11.177 & 142.937 & 17.141 & 289.909 \\
+LOC\_Y (ft) & 108.714 & 83.175 & 118.450 & 172.674 \\
+\bottomrule
+\end{tabular}
+\end{subtable}
+
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\textwidth]{trajectory_kobe.png}
+\caption{Example reconstructed ball-height trajectory for a single shot.}
+\label{fig:trajectory}
+\end{figure}
+
+
+\section{Methods}
+
+Our goal is to study how release-level shot trajectory characteristics relate to shot success and whether the release strategy associated with higher success differs by player. The analysis can be broken up into 5 stages
+\begin{enumerate}
+    \item \textbf{Shot isolation and release-time alignment:} Identify the release moment for each shot attempt, the moment the players stops exerting force on the ball, using ball-height trajectories from SportVU tracking.
+    \item \textbf{Trajectory smoothing and feature extraction:} Estimate smooth ball trajectories and derive release features.
+    \item \textbf{Shot-success modeling:} Estimate the probability of a made shot as a function of release features and shot context initially focusing on shot distance and release characteristics.
+    \item \textbf{Player-specific release distributions:} Model each player's distribution of release characteristics
+    \item \textbf{Player-specific optimal release conditions:}  Estimate player-specific release targets associated with higher predicted make probability.
+\end{enumerate}
+
+This framework is inspired by \citet{slegers2022} but adapted to in-game NBA tracking data, where release position and shot distance vary across attempts. All analysis is conducted in Python using \texttt{pandas}, \texttt{numpy}, \texttt{scipy}, \texttt{matplotlib}, \texttt{scikit-learn}, and \texttt{xgboost}.
+
+\subsubsection*{1. Shot isolation and release-time alignment}
+
+Because PBP timestamps lag true shot release by several seconds and event windows can overlap, we estimate release time $t^{\text{rel}}_j$ directly from the ball-height trajectory $z_j(t)$. For each shot $j$, we scan backward from the PBP event time to find an anchor point where $z_j(t) > 10$ feet, identify the apex in the preceding 3-second window, then locate the release time as the point of minimum vertical acceleration before the apex. This procedure leverages the characteristic structure of jump-shot trajectories (release, ascent, apex, descent) and identifies the transition from hand contact to free flight.
+
+\subsubsection*{2. Trajectory Smoothing and Feature Extraction}
+
+We smooth the raw ball trajectory $(x_j(t), y_j(t), z_j(t))$ using a Savitzky--Golay-style local polynomial filter to reduce measurement noise before computing derivatives. At the estimated release time $t_j^{\text{rel}}$, we differentiate the smoothed trajectory to obtain velocity components $(\dot x_j, \dot y_j, \dot z_j)$ and compute release speed $v_j = \sqrt{\dot x_j^2 + \dot y_j^2 + \dot z_j^2}$ and release angle $\theta_j = \arctan(\dot z_j / \sqrt{\dot x_j^2 + \dot y_j^2})$ in degrees. We also extract release height $z_{0j}$ and apex height $z_j^{\max}$ from the trajectory.
+
+\subsubsection*{3. Modeling Shot Success from Release Features}
+
+To estimate the relationship between shot success and release characteristics, we model make probability as $\Pr(Y_j = 1 \mid R_j, C_j) = g(R_j, C_j)$, where $Y_j$ is shot outcome (made/missed), $R_j$ represents release features (angle, speed, height), and $C_j$ represents context (distance, location). We use XGBoost, a gradient boosted tree classifier, to flexibly approximate $g(\cdot)$ and capture nonlinear effects and interactions without parametric assumptions. Unlike physics-based models, this data-driven approach accommodates the higher-dimensional success region arising from varying release positions and shot distances in game data. We evaluate performance via cross-validated AUC, Brier score, and calibration plots, emphasizing calibration over raw accuracy.
+
+\subsubsection*{4. Modeling Player-Specific Release Distributions}
+
+To characterize execution variability, we model each player's release behavior using a distance-adjusted multivariate normal regression: $R_{ij} \mid d_{ij} \sim N_3(B_i X_{ij}, \Sigma_i)$, where $R_{ij} = (\theta_{ij}, v_{ij}, z_{0,ij})^\top$ is the release vector for shot $j$ by player $i$, $d_{ij}$ is shot distance, $B_i$ is a player-specific coefficient matrix governing how mean release parameters vary with distance, and $\Sigma_i$ is a player-specific covariance matrix capturing execution variability and correlation among release variables. This formulation, inspired by \citet{slegers2022}, allows both mean strategy and variability structure to differ by player while accounting for distance-driven mechanical tradeoffs \citep{okazaki2012}. Model adequacy is assessed via Q--Q plots, normality diagnostics, and covariance-ellipse visualizations.
+
+\subsubsection*{5. Estimating Player-Specific Optimal Release Targets}
+
+Because releases fluctuate around an intended target, the optimal release target should maximize expected make probability under execution variability. We model realized releases as $R = a + \varepsilon$ where $a$ is the intended target and $\varepsilon \sim N_3(0, \Sigma_i)$. For distance $d$, the expected make probability is $Q_i(a; d) = \mathbb{E}[g(a + \varepsilon, d)]$, and the optimal target is $a_i^\ast(d) = \arg\max_a Q_i(a; d)$. We approximate $Q_i$ via Monte Carlo integration, evaluating over a grid of plausible targets near the player's mean release. We then compare each player's observed mean $\hat\mu_i(d)$ to the optimal target $\hat a_i^\ast(d)$ and compute the optimality gap $\widehat{Q}_i(\hat a_i^\ast; d) - \widehat{Q}_i(\hat\mu_i; d)$ to assess whether players center their shots near their predicted optimum. This framework parallels \citet{slegers2022} but applies to empirical game data.
+
+
+\section{Results}
+
+We present preliminary results for the five methodological components described in Section 3. Results are based on a pilot sample of 2 games from the 2015--2016 NBA season, yielding 279 total shot attempts after applying the release-time alignment procedure. The full analysis will incorporate all 1,230 games from the season.
+
+\subsection{Sample Construction and Release-Time Alignment}
+
+Table \ref{tab:table1} summarizes the sample construction. The release-time detection algorithm successfully processed all 279 shot attempts from the pilot sample (2 games), extracting valid kinematics for 100\% of attempts. Figure \ref{fig:trajectory} illustrates a successfully reconstructed ball-height trajectory for a single shot, showing the identified release time, apex, and the characteristic parabolic shape of the free-flight trajectory.
+
+After filtering for jump shots (identified by action type containing keywords such as ``Jump Shot,'' ``Fadeaway,'' ``Step Back,'' or ``Pullup''), we obtained 181 jump shot attempts. Further restricting to three-point attempts yielded our analytic sample of 82 three-point jump shots. The overall make rate was 42.7\% across all shots, declining to 35.4\% for jump shots and 29.3\% for three-point jump shots, consistent with the known difficulty progression across shot types.
+
+\subsection{Trajectory Features}
+
+After smoothing the ball trajectories and computing derivatives at the estimated release times, we extracted release angle, release speed, and release height for each shot. Table \ref{tab:release_features} summarizes the distribution of these features across all three-point jump shots in the pilot sample.
+
+\begin{table}[htbp]
+\centering
+\caption{Summary statistics for trajectory-derived release features (3PT jump shots, $N = 82$)}
+\label{tab:release_features}
+\begin{tabular}{lrrrr}
+\toprule
+Feature & Mean & SD & Median & IQR \\
+\midrule
+Release angle (degrees) & 6.905 & 7.442 & 4.946 & 1.258 \\
+Release speed (ft/s) & 154.538 & 49.718 & 168.861 & 29.248 \\
+Release height (ft) & 11.163 & 1.599 & 11.481 & 1.205 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Release angles in the pilot sample exhibited a median of 4.9 degrees with substantial variability (SD = 7.4 degrees), ranging from approximately 2 to 55 degrees. Release speed showed a median of 168.9 ft/s (SD = 49.7 ft/s). Release height had a median of 11.5 ft with relatively low variability (SD = 1.6 ft), reflecting typical NBA player standing reach during a jump shot combined with the vertical component of the ball's position at release.
+
+\textit{Note:} The observed release angle distribution in this pilot sample differs from typical physics-based predictions. This may reflect differences in how release angle is calculated from the tracking data (e.g., relative to the horizontal plane vs.\ the direction to the basket), sample-specific variation in the 2-game pilot, or measurement artifacts in the kinematics extraction. Further investigation and validation against the full dataset will clarify this discrepancy.
+
+% Figure showing joint distribution of release features will be added once full dataset is processed
+
+\subsection{Shot-Success Model (In Progress)}
+
+Due to the limited sample size of the pilot data ($N = 82$ three-point jump shots), we defer fitting the full XGBoost shot-success model to the complete dataset. The current pilot sample is insufficient for reliable train-test splitting and model validation. However, we have confirmed that all predictor variables (release angle, release speed, release height, shot distance, court location) are successfully extracted and ready for modeling once the full dataset is processed.
+
+Preliminary exploratory analysis suggests that made shots (24/82 = 29.3\%) cluster in distinct regions of the release feature space compared to missed shots, consistent with the hypothesis that trajectory characteristics relate systematically to shot success. Formal modeling will be conducted on the full dataset to estimate the success surface $g(R, C)$ as described in the Methods section.
+
+\subsection{Player-Specific Release Distributions (Preliminary)}
+
+The pilot sample includes 82 three-point jump shots from 35 unique players across 2 games. Due to the limited sample size, most players have fewer than 5 attempts, precluding reliable player-specific distributional modeling at this stage. However, we computed descriptive statistics for the 10 players with at least 3 attempts in the pilot data.
+
+Table \ref{tab:player_stats} summarizes release characteristics for these players. Among players with sufficient data, we observe substantial heterogeneity in mean release angle (ranging from approximately 4--12 degrees) and release speed (ranging from approximately 69--185 ft/s). Standard deviations within players varied considerably, with some players exhibiting relatively consistent mechanics ($\sigma_\theta < 1$ degree) and others showing high variability ($\sigma_\theta > 10$ degrees).
+
+\begin{table}[htbp]
+\centering
+\caption{Player-specific release statistics (players with $\geq$ 3 three-point attempts in pilot sample)}
+\label{tab:player_stats}
+\begin{tabular}{lrrrrr}
+\toprule
+Player & Attempts & Make Rate & Angle Mean & Angle SD & Speed Mean \\
+\midrule
+Dion Waiters & 9 & 0.000 & 4.7 & 0.5 & 177.7 \\
+Russell Westbrook & 9 & 0.111 & 7.7 & 8.7 & 147.9 \\
+Anthony Morrow & 7 & 0.286 & 5.2 & 1.0 & 172.0 \\
+D'Angelo Russell & 7 & 0.571 & 4.7 & 0.7 & 173.5 \\
+Kobe Bryant & 7 & 0.286 & 11.7 & 10.6 & 145.4 \\
+Serge Ibaka & 5 & 0.400 & 10.6 & 10.0 & 134.8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Notably, D'Angelo Russell achieved the highest make rate (4/7 = 57.1\%) with relatively low variability in release angle ($\sigma = 0.7$ degrees), while Dion Waiters made no shots (0/9) despite similarly low angle variability. This suggests that shooting success depends not only on consistency but also on where players center their release distributions—a key motivation for the optimal-target framework in subsection 5 of the Methods.
+
+Full player-specific multivariate normal modeling will be conducted on the complete dataset, where most players will have 50--200+ three-point attempts, enabling robust estimation of player-specific covariance matrices $\Sigma_i$.
+
+\subsection{Player-Specific Optimal Release Targets (Future Work)}
+
+Estimation of player-specific optimal release targets requires both (1) a calibrated shot-success model (Section 4.3) and (2) reliable player-specific covariance matrices (Section 4.4). Both of these depend on the full dataset. This analysis component will be completed once the full season data (1,230 games) is processed and the XGBoost model is trained.
+
+The methodology is fully specified in Section 3.5, and the computational infrastructure (Monte Carlo integration over player-specific variability) has been implemented and tested on simulated data. Application to real player data will follow in the next draft.
+
+
+
+% References
+\bibliographystyle{asa}  % Using asa.bst for this style
+\bibliography{myrefs} % myrefs.bib is the file with BibTeX chunks
+
+\end{document}  % --------------------------------------------------------------------------------

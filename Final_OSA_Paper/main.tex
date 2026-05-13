@@ -1,0 +1,714 @@
+\documentclass[12pt]{article}
+
+% Set page size and margins
+\usepackage[letterpaper,top=1in,bottom=1in,left=1in,right=1in]{geometry}
+
+% Set line spacing
+\renewcommand{\baselinestretch}{1.2}  % line spacing throughout document
+\setlength{\skip\footins}{2em} % space between text and footnote
+
+% Useful packages
+\usepackage{amsmath}  % for math
+\usepackage{amsfonts}
+
+\usepackage{graphicx} % for including figures
+\graphicspath{{../visualizations/}}
+\usepackage{float} % for precise table and figure placement
+\usepackage{booktabs} % for nice-looking tables
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage[colorlinks=true, allcolors=blue]{hyperref} % for hyperlinks/references
+\usepackage[skip=1.em]{parskip}  % leave vertical space between paragraphs
+\usepackage{natbib}  % for bibliography
+   \bibpunct{(}{)}{;}{a}{}{,}  % remove comma b/t author and year in citations to match ASA style
+\usepackage{titlesec} % to adjust heading styles
+    \titlelabel{\thetitle.\quad}  % add period after section number
+\usepackage{algorithm} % for pseudocode/algorithms
+\usepackage{algpseudocode} % for pseudocode/algorithms
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{multirow}
+
+% Adjusting abstract format
+\renewenvironment{quote}
+    {\small\list{}{\rightmargin=.5cm \leftmargin=.5cm}% change margins
+    \item\relax}
+    {\endlist}
+\renewenvironment{abstract}
+    {\begin{quote}
+    \noindent \rule{\linewidth}{.5pt}\par{\bfseries \abstractname.}}
+    {\newline\medskip\noindent \rule{\linewidth}{.5pt}
+    \end{quote}
+    }
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  numbers=left,
+  numberstyle=\tiny,
+  showstringspaces=false,
+  tabsize=2,
+  columns=fullflexible,
+  captionpos=b
+}
+
+
+\begin{document}  % ----------------------------------------------------------------------------
+
+% Heading
+\title{\textbf{Predicting Optimal Shooting Arcs in Basketball} \\[6pt]}
+
+\author{\textbf{Monica Liu, Andrew Sun, Aaron Wu} \\[6pt]
+    \normalsize \textit{Faculty Mentors: Dr.\ Scott Powers\thanks{Assistant Professor, Rice University, Department of Sport Management}, Dr.\ Elizabeth McGuffey\thanks{Associate Teaching Professor, Rice University, Department of Statistics}, and Veronica Patterson\thanks{PhD Student, Rice University, Department of Statistics}}}
+
+\date{\today}  % you can change this if you want a specific date to print
+
+\maketitle
+
+% Abstract
+\begin{abstract}
+Basketball shooting outcomes depend on the physical motion of the ball during a shot. Recent tracking data allows the full trajectory of a basketball to be observed over time, creating new opportunities for statistical analysis. We develop a statistical pipeline to identify player-specific optimal release targets from NBA tracking data. First, we use a velocity-based method to identify shot release timing and extract trajectory features including release angle, speed, and height. We model shot success using gradient boosted trees, which achieve moderate discriminative performance (AUC = 0.717) and exhibit perfectly reliable gradient directions for optimization. We then estimate player-specific release distributions using distance-adjusted multivariate normal regression and identify optimal targets through Monte Carlo optimization that accounts for execution variability. Analyzing three elite shooters, Stephen Curry, James Harden, and Kobe Bryant, we find substantial heterogeneity in execution variability despite similar mean release strategies. Incorporating defender proximity data reveals a counterintuitive pattern: players facing tighter defense exhibit more consistent mechanics, while those with more space show greater variability across shot types. Monte Carlo optimization identifies player-specific optimal targets with estimated performance gains of 0--2\% translating to approximately 0--15 additional made shots per season for high-volume shooters. Our results suggest that elite players shoot close to their individual optima, but systematic optimization gaps exist, and effective shooting strategies vary by player rather than following universal prescriptions.
+\end{abstract}
+
+% Body of paper
+\section{Introduction}
+In basketball, the jump shot, where a player releases the ball at the peak of their jump, is an important scoring technique in modern play. We focus specifically on the three-point jump shot, which is attempted from beyond the arc (at least 23.75 ft from the basket) and carries higher scoring value than a standard field goal. Unlike free throws or layups, three-point jump shots are attempted from varying distances and angles under diverse conditions including defensive pressure, fatigue, and time constraints. Understanding what makes these shots successful matters to coaches seeking to improve player mechanics, front offices evaluating talent, and sports scientists refining physics-based models of optimal shooting.
+
+A jump shot's success depends on biomechanical variables such as release angle, release speed, apex height, and entry angle, which collectively determine the ball's three-dimensional trajectory. Release angle is particularly important because higher arcs increase the effective diameter of the rim from the ball's perspective, providing greater margin for error. Release speed must be calibrated precisely to the shot distance, and release height reduces the required arc needed to reach the basket. Small adjustments in any of these parameters can substantially affect shot outcomes, particularly as distance from the basket increases.
+
+Early research focused on finding optimal arc parameters using physics-based models. These models established that higher release arcs offer greater error tolerance, particularly for free throws \citep{hamilton1997, amaro2025}. However, they assume idealized conditions and universal mechanics that may not generalize to in-game jump shots, which involve variable distances, defensive pressure, and player-specific biomechanical constraints. Moreover, most physics-based work has focused on free throws rather than jump shots from varying locations.
+
+Player-tracking technology has enabled data-driven approaches. Recent work has shown that trajectory features can predict shot success and capture shooter skill beyond traditional box score metrics (field goal percentage, true shooting percentage) \citep{dalygrafstein2019, dalygrafsteinbornn2021}. However, these approaches have generally sought universal relationships between trajectory features and shot outcomes rather than modeling player-specific heterogeneity.
+
+While physics-based models established optimal shooting mechanics under idealized conditions and data-driven methods demonstrated the predictive value of trajectory features, prior work has largely sought universal optimal shooting strategies that apply to all players. This one-size-fits-all approach may be suboptimal if players have different biomechanical constraints, motor control characteristics, and execution variability.
+
+Recently, \citet{slegers2022} challenged the existence of universal optimal shooting arcs through computational simulations with player-specific biomechanical constraints. They found that optimal release parameters vary substantially across players due to physical differences, that one-size-fits-all strategies are suboptimal, and that optimal targets should maximize expected success given realistic execution variability. This framework establishes player heterogeneity as fundamental and motivates hierarchical modeling that allows player-specific optima while enabling population-level inference. 
+
+Our project extends this player-specific framework to in-game NBA tracking data, where shots vary in distance, location, and defensive context. We develop a statistical pipeline from raw tracking data to player-specific optimal targets. First, we identify shot release timing using a velocity-based approach: once the ball leaves the shooter's hand and enters free flight, horizontal speed becomes nearly constant, and we detect this transition to pinpoint the release frame (Section~\ref{sec:stage1}). We then smooth ball trajectories and extract release features including angle, speed, and height. To model the relationship between release characteristics and shot success, we use gradient boosted trees (XGBoost), which capture nonlinear effects and interactions without rigid parametric assumptions. We estimate each player's release distribution using multivariate normal regression conditioned on shot distance, then identify optimal release targets through Monte Carlo optimization that accounts for execution variability. Our goal is to demonstrate that effective shooting patterns vary by player rather than following a universal standard, and to quantify player-specific optimal release targets that maximize expected make probability under realistic execution noise.
+
+The remainder of this paper is organized as follows. Section~2 provides a pipeline overview. Sections~3 through~8 present the methodology and results for each stage: raw data construction (Stage~0), release time detection (Stage~1), trajectory feature extraction (Stage~2), shot-success modeling (Stage~3), player-specific release distributions (Stage~4), and Monte Carlo optimization of release targets (Stage~5). Section~9 discusses implications, limitations, and future directions.
+
+\section{Pipeline Overview}
+
+Our goal is to study how release-level shot trajectory characteristics relate to shot success and whether the release strategy associated with higher success differs by player. The analysis proceeds through the following stages, from raw data processing to player-specific optimization:
+
+\begin{enumerate}
+    \item \textbf{Stage 0 --- Data:} Construct the analytic sample from NBA SportVU tracking data and play-by-play records.
+    \item \textbf{Stage 1 --- Release Time Detection:} Refine the release time estimate using velocity criteria applied to smoothed ball trajectories.
+    \item \textbf{Stage 2 --- Feature Extraction:} Estimate smooth ball trajectories and derive release features (angle, speed, height).
+    \item \textbf{Stage 3 --- Shot-Success Modeling:} Estimate the probability of a made shot as a function of release features and shot context.
+    \item \textbf{Stage 4 --- Player-Specific Release Distributions:} Model each player's distribution of release characteristics conditioned on shot distance.
+    \item \textbf{Stage 5 --- Optimal Release Targets:} Estimate player-specific release targets associated with higher predicted make probability via Monte Carlo optimization.
+\end{enumerate}
+
+This framework is inspired by \citet{slegers2022} but adapted to in-game NBA tracking data, where release position and shot distance vary across attempts.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{pipeline.png}
+\caption{Overview of the five-stage analysis pipeline, from raw NBA tracking data to player-specific optimal release targets.}
+\label{fig:pipeline}
+\end{figure}
+
+\section{Stage 0: Data}\label{sec:data}
+
+\subsection{Data Source and Structure}
+The data source is the NBA SportVU tracking movement dataset \citep{seward_nba_movement_data_2018}. The dataset contains tracking and play-by-play information for all 1,230 regular-season NBA games in the 2015--2016 NBA season, a season widely regarded as a turning point in NBA offensive strategy due to the rise of high-volume three-point shooting. SportVU tracking records player and ball locations at 25 frames per second, or about every 0.04 seconds, while the SportVU play-by-play logs provide event-level information. An event represents a discrete basketball action (shot attempt, pass, rebound, turnover, etc.) logged with metadata including event type, game clock time, player IDs, and a unique event ID. We use the play-by-play data to identify shot attempts and outcomes, and the SportVU tracking data to reconstruct shot trajectories and derive release characteristics, such as release angle, release speed, and release height.
+
+The data is organized by game. For each game, the dataset includes a PBP-style events table that contains variables, such as shot outcomes, event IDs, timestamps, and player IDs as well as SportVU movement sequences containing frame-level tracking data. At the frame level, each SportVU snapshot contains 11 tracked objects: 10 players with court coordinates $(x,y)$ and the ball with coordinates $(x,y,z)$, where $z$ defines the ball height above the floor in feet. For the purposes of our project, the primary shot for our final modeling dataset is a three-point jump shot. Each shot attempt is connected to a short segment of frame-level tracking data used to estimate release timing and trajectory-based features.
+
+A notable challenge is that PBP timestamps are hand-recorded and may lag the true shot release by several seconds. If uncorrected, this lag would cause release features to be extracted from frames where the ball is still in the player's hands rather than in free flight, producing unreliable angle and speed estimates. In addition, SportVU movement event windows overlap naturally, so relying only on event IDs to isolate a shot can incorrectly capture frames from nearby shot attempts. Because our project depends on release-level trajectory features, we developed a pre-processing procedure (described in Section~\ref{sec:stage1}) to identify more accurate shot release times directly from the ball trajectory in the tracking data.
+
+\subsection{Variables Used in the Analysis}
+
+Table~\ref{tab:variables} summarizes the response variable and predictor variables used in the analysis, organized by data source.
+
+\begin{table}[H]
+\centering
+\caption{Response variable and predictors used in the analysis.}
+\label{tab:variables}
+\small
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lll}
+\hline
+\textbf{Category} & \textbf{Variable} & \textbf{Description} \\
+\hline
+Response & SHOT\_MADE\_FLAG & Shot success indicator (1 = made, 0 = missed) \\
+\hline
+\multirow{9}{*}{Shot Logs / PBP}
+& PLAYER\_ID & Unique player identifier \\
+& GAME\_ID & Unique game identifier \\
+& GAME\_EVENT\_ID & Event ID (links to tracking data) \\
+& PERIOD & Quarter (1--4, Overtime if applicable) \\
+& MINUTES\_REMAINING & Minutes remaining in period \\
+& SECONDS\_REMAINING & Seconds remaining in period \\
+& SHOT\_CLOCK & Shot clock time remaining (sec) \\
+& LOC\_X, LOC\_Y & Shot location coordinates (ft) \\
+& SHOT\_DISTANCE & Shot distance from basket (ft) \\
+& SHOT\_TYPE / EVENTMSGTYPE & Used to filter three-point attempts \\
+\hline
+\multirow{6}{*}{SportVU Tracking}
+& SHOT\_TIME & Shot clock at release (sec) \\
+& RELEASE\_POSITION & $(x_0, y_0, z_0)$ at release (ft) \\
+& RELEASE\_ANGLE & Launch angle at release (deg) \\
+& RELEASE\_SPEED & Ball speed at release (ft/s) \\
+& APEX\_HEIGHT & Maximum ball height (ft) \\
+& ENTRY\_ANGLE & Ball entry angle at rim (deg) \\
+\hline
+\end{tabular}
+}
+\end{table}
+
+In the primary predictive model, the response is \texttt{SHOT\_MADE\_FLAG}. Predictors include a subset of release features, such as release angle ($\theta$), release speed ($v$), and release height ($z_0$), and contextual features, such as shot distance, court location, defender distance, with player identity used to estimate player-specific release distributions and compare player-specific optimizations.
+
+\subsection{Sample Construction}
+
+We construct the analytic sample through a series of filtering steps, summarized in Table~\ref{tab:sample_construction}.
+
+Starting with all three-point field goal attempts in the 2015--2016 season, we restrict to shots with valid kinematics estimates, yielding 18,143 three-point attempts. Further restricting to jump shots yields 18,020, as nearly all three-point attempts are jump shots. For player-specific modeling, we focus on Stephen Curry, Kobe Bryant, and James Harden, yielding 614 three-point jump shots in the final analytic sample.
+
+For player-specific modeling, we focus on shot attempts from three NBA players selected to represent diverse shooting styles: Stephen Curry, Kobe Bryant, and James Harden. Applying the same filtering procedure to these three players yields 614 three-point jump shots in the final analytic sample, broken down in Table~\ref{tab:sample_construction}.
+
+\begin{table}[H]
+\centering
+\caption{Sample construction summary}
+\label{tab:sample_construction}
+\begin{tabular}{lrrrr}
+\toprule
+ & \multicolumn{2}{c}{All players} & \multicolumn{2}{c}{3 selected players} \\
+\cmidrule(lr){2-3} \cmidrule(lr){4-5}
+Sample & N & Make rate (\%) & N & Make rate (\%) \\
+\midrule
+All 3PT shots      & 18,143 & 35.1 & 614 & 36.3 \\
+3PT jump shots     & 18,020 & 35.1 & 614 & 36.3 \\
+\midrule
+\multicolumn{5}{l}{\textit{3PT jump shots by player}} \\
+\quad Stephen Curry  & & & 300 & 43.7 \\
+\quad James Harden   & & & 143 & 35.7 \\
+\quad Kobe Bryant    & & & 176 & 24.4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:sample_stats} reports summary statistics for three-point jump shots from all players and from the three selected players. Shot distance is concentrated near the three-point line (mean 23.6~ft, SD $= 4.0$~ft), with the three selected players showing a similar distribution (mean 24.3~ft, SD $= 4.6$~ft). Horizontal court location (LOC\_X) is measured in tenths of feet relative to the basket, with negative values indicating the left side of the court and positive values the right side from the shooter's perspective facing the basket. The wide variation in LOC\_X (SD $= 160.0$) confirms that players attempt shots from many positions along the arc.
+
+\begin{table}[H]
+\centering
+\caption{Summary statistics for analytic sample (3PT jump shots)}
+\label{tab:sample_stats}
+\begin{tabular}{lrrrrrrrr}
+\toprule
+ & \multicolumn{4}{c}{All players} & \multicolumn{4}{c}{3 selected players} \\
+\cmidrule(lr){2-5} \cmidrule(lr){6-9}
+Variable & Mean & SD & Median & IQR & Mean & SD & Median & IQR \\
+\midrule
+Shot distance (ft) & 23.648 & 4.005 & 24.323 & 2.805 & 24.340 & 4.594 & 24.801 & 2.659 \\
+LOC\_X             & $-5.907$ & 160.024 & $-10.453$ & 320.965 & 10.573 & 157.351 & 16.437 & 311.796 \\
+LOC\_Y             & 152.733 & 92.526 & 179.545 & 168.464 & 171.720 & 83.925 & 193.133 & 123.968 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\section{Stage 1: Release Time Detection}\label{sec:stage1}
+
+\subsection{Methodology}
+
+\paragraph{Motivation}
+Once the ball leaves the shooter's hand, it enters free flight. Under the standard assumption that air resistance is negligible relative to gravity for basketball-scale trajectories \citep{brancazio1981}, horizontal velocity should remain nearly constant. We identify the release time by detecting the moment when horizontal speed becomes constant, which directly captures the physical transition from player contact to free flight.
+
+\paragraph{Notation}
+For shot attempt $j$, denote $(x_j(t), y_j(t), z_j(t))$ as the ball position at time $t$ in feet,
+$t_j^{\text{apex}}$ the estimated apex time,
+$\vec{h}$ the unit vector pointing toward the hoop,
+$v_j^{\text{horiz}}(t)$ the horizontal speed at time $t$,
+and $t_j^{\text{rel}}$ the velocity-based release time.
+
+\paragraph{Algorithm}
+We compute horizontal velocity components from frame-to-frame position differences, then apply a 5-frame median filter to remove measurement spikes:
+\[
+v_x(t_i) = \frac{x_j(t_i) - x_j(t_{i-1})}{t_i - t_{i-1}},\quad
+v_y(t_i) = \frac{y_j(t_i) - y_j(t_{i-1})}{t_i - t_{i-1}},\quad
+v_j^{\text{horiz}}(t_i) = \sqrt{v_x(t_i)^2 + v_y(t_i)^2}.
+\]
+
+Starting from 50 frames ($\approx$ 2 seconds) before the apex, we scan forward to identify the first frame where (1) ball height exceeds 5.5 ft and (2) horizontal speed remains constant (within $\pm 3.5$ ft/s of the segment median) for at least 20 consecutive frames. This identifies the transition from player contact to free flight. If no frame satisfies the constancy criterion, we select the frame with steepest vertical rise.
+
+\subsection{Results}
+
+Figure~\ref{fig:horiz_speed} illustrates the velocity-based release detection algorithm for an example shot. The raw horizontal speed (gray) is noisy, but after applying the 5-frame median filter (dark blue), a clear region of sustained constancy emerges. The purple star marks the detected release point at the onset of that constant region.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{horizontal_speed_release.png}
+\caption{Horizontal speed versus elapsed time for an example shot. The gray curve shows raw frame-to-frame horizontal speed; the dark blue curve shows the 5-frame median-filtered signal. The purple star marks the detected release transition, where horizontal speed enters the sustained constant region highlighted by the shaded band, with the $\pm 3.5$ ft/s tolerance band shown in pink.}
+\label{fig:horiz_speed}
+\end{figure}
+
+Figure~\ref{fig:trajectory} shows the corresponding ball-height trajectory for the same shot. The gray curve shows the full raw trajectory across the tracking window. The orange segment highlights the detected in-flight arc. The green dashed vertical line marks the estimated release time identified by the velocity-based algorithm. The blue triangle marks the apex of the trajectory. The purple dashed vertical line and purple circle together indicate the predicted end of flight: the purple dashed line is the physics-based time at which the ball is expected to reach rim height, and the purple circle is the actual observed ball position at that moment. The pink dotted horizontal line marks the rim height at 10 ft.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{trajectory_kobe.png}
+\caption{Example ball-height trajectory for a single shot (Kobe Bryant, Game 0021500435).}
+\label{fig:trajectory}
+\end{figure}
+
+The in-flight segment follows a clear upward-then-downward parabolic arc from release to the predicted endpoint, consistent with free flight under gravity.
+
+After applying the velocity-based release detection algorithm to all 2015--2016 three-point attempts, we obtained 18,143 shots with valid kinematics. Table~\ref{tab:release_features} summarizes the distribution of extracted release features before physics-based filtering (release angle: 30--75°, release speed: 15--35 ft/s, release height: 5--12 ft), which is applied in the next stage to remove tracking artifacts.
+
+\begin{table}[H]
+\centering
+\caption{Summary statistics for trajectory-derived release features (3PT jump shots, $N = 18,143$)}
+\label{tab:release_features}
+\begin{tabular}{lrrrr}
+\toprule
+Feature & Mean & SD & Median & IQR \\
+\midrule
+Release angle (degrees) & 52.517 & 10.451 & 49.603 & 15.342 \\
+Release speed (ft/s) & 21.581 & 4.003 & 21.532 & 5.913 \\
+Release height (ft) & 8.707 & 1.671 & 8.986 & 2.157 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\section{Stage 2: Feature Extraction}\label{sec:stage2}
+
+\subsection{Methodology}
+
+\paragraph{Motivation}
+Raw SportVU tracking data contains measurement noise that can distort derivative estimates. Since release angle and speed depend on velocity, which can be determined by taking the first derivatives of position, accurate smoothing is important to obtain reliable release features.
+
+\paragraph{Notation}
+For each shot $j$, let $(x_j(t), y_j(t), z_j(t))$ denote the ball coordinates at time $t$, and $(\tilde x_j(t), \tilde y_j(t), \tilde z_j(t))$ the corresponding smoothed trajectories.
+Let $t_j^{\text{rel}}$ denote the estimated release time from the velocity-based approach, and $(\dot x_j, \dot y_j, \dot z_j)$ the velocity components evaluated at release.
+
+\paragraph{Coordinate Preprocessing}
+The SportVU tracking data reports horizontal coordinates $(x, y)$ in tenths of feet. To convert to standard feet units, we apply the transformation:
+\[
+x_{\text{ft}} = \frac{x_{\text{raw}}}{10}, \quad y_{\text{ft}} = \frac{y_{\text{raw}}}{10}.
+\]
+The vertical coordinate $z$ is already reported in feet and requires no scaling.
+
+\paragraph{Smoothing and Extraction Procedure}
+We smooth the trajectory using a local polynomial (Savitzky--Golay-style) filter before differentiation \citep{virtanen2020scipy}. At the estimated release time $t_j^{\text{rel}}$, velocity components are obtained by differentiation
+\[
+\dot x_j = \left.\frac{d\tilde x_j(t)}{dt}\right|_{t=t_j^{\text{rel}}}, \quad
+\dot y_j = \left.\frac{d\tilde y_j(t)}{dt}\right|_{t=t_j^{\text{rel}}}, \quad
+\dot z_j = \left.\frac{d\tilde z_j(t)}{dt}\right|_{t=t_j^{\text{rel}}}.
+\]
+
+Release speed and angle (degrees) are then defined as
+\[
+v_j = \sqrt{\dot x_j^2 + \dot y_j^2 + \dot z_j^2},
+\qquad
+\theta_j = \arctan\!\left(\frac{\dot z_j}{\sqrt{\dot x_j^2 + \dot y_j^2}}\right).
+\]
+Additional derived features include release height $z_{0j} = \tilde z_j(t_j^{\text{rel}})$ and apex height $z_j^{\max} = \max_t \tilde z_j(t)$.
+
+Figure~\ref{fig:features} illustrates how release features are defined from the trajectory. At the release point, the tangent to the trajectory determines the direction of motion, and the release angle is defined relative to the horizontal. Release speed is computed from the magnitude of the velocity vector at this point.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{features.png}
+\caption{Illustration of release angle and trajectory features.}
+\label{fig:features}
+\end{figure}
+
+\subsection{Results}
+
+After applying physics-based sanity filters (release angle: 30--75°, release speed: 15--35 ft/s, release height: 5--12 ft) to remove tracking artifacts, the final modeling dataset contains 3,080 three-point jump shots with valid trajectory features and an overall make rate of 35.1\%, consistent with league-average three-point shooting.
+
+Figure~\ref{fig:feature_distributions} shows the distributions of release features stratified by shot outcome. Made shots exhibit slightly higher release angles on average, and release speed distributions are nearly identical between outcomes. Shot height and shot distance show similar patterns of heavy overlap, with distance showing the expected trend of fewer makes at longer ranges. The substantial overlap across all four features makes clear that no single predictor cleanly separates makes from misses, motivating a multivariate modeling approach.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{dist_final_real.png}
+\caption{Feature distributions by shot outcome. Green = made shots, red/salmon = missed shots, brown = overlap between the two distributions.}
+\label{fig:feature_distributions}
+\end{figure}
+
+Figure~\ref{fig:pairwise_scatter} displays pairwise relationships among release features, colored by outcome. Successful shots tend to cluster at moderate release angles (45--55°) and controlled release speeds (20--25 ft/s), with the clearest partial separation appearing in the release angle $\times$ speed space. Other feature pairs show heavier overlap, suggesting that the angle-speed combination carries the most predictive signal among the release features considered.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{noleg.png}
+\includegraphics[width=0.1\textwidth]{makemiss.png}
+\caption{Pairwise scatter plots of release features. Made shots (green) and missed shots (red) show partial separation, particularly in release angle $\times$ speed space.}
+\label{fig:pairwise_scatter}
+\end{figure}
+
+
+\section{Stage 3: Shot-Success Model}\label{sec:stage3}
+
+\subsection{Methodology}
+
+\paragraph{Motivation}
+To identify player-specific optimal release targets, we should estimate the relationship between release characteristics and shot success. This relationship is most likely nonlinear and involves interactions among release angle, speed, height, and shot distance.
+
+\paragraph{Notation}
+For shot $j$, let $Y_j$ denote the shot outcome ($Y_j=1$ if made and $0$ otherwise),
+$R_j=(\theta_j, v_j, z_{0j}, \phi_j)$ the release features (release angle, release speed, release height, and entry angle at the rim),
+and $C_j = (d_j, \Delta\theta_j, \Delta v_j)$ the context variables (shot distance, and absolute deviations of release angle and speed from their distance-conditional means).
+Let $g(R_j, C_j)$ denote the unknown success surface to be estimated.
+
+\paragraph{Model Specification}
+We model the make probability as
+\[
+\Pr(Y_j = 1 \mid R_j, C_j) = g(R_j, C_j).
+\]
+
+To approximate $g(\cdot)$, we fit a gradient boosted tree classifier using XGBoost \citep{chen2016xgboost}. This approach captures nonlinear effects and interactions among release angle, speed, height, and distance without imposing a rigid parametric structure. Key hyperparameters include: \textit{max\_depth}, which controls how deep each tree grows (shallower trees produce smoother probability surfaces); \textit{learning rate}, which scales each tree's contribution (lower values require more trees but reduce overfitting); \textit{n\_estimators}, the number of trees in the ensemble; and \textit{min\_child\_weight}, which prevents splits on very small subsamples. Full hyperparameter values, selected via nested cross-validation, are reported in Appendix~A.
+
+We fit a pooled model using shots from all players, with player ID included as a categorical feature to capture player-specific baseline effects. This allows the model to share information across players while still capturing individual differences. Player-specific release distributions and optimal targets are then estimated separately using the methods in Sections~\ref{sec:stage4}--\ref{sec:stage5}.
+
+Model performance and calibration are evaluated using cross-validated metrics including
+\begin{itemize}
+    \item \textbf{AUC (Area Under the ROC Curve):} Measures discriminative ability; ranges from 0.5 (random) to 1.0 (perfect).
+
+    \item \textbf{Log-loss (Cross-Entropy):} Represents $-\frac{1}{N}\sum_{i=1}^N [y_i \log(p_i) + (1-y_i)\log(1-p_i)]$. Lower values indicate better calibrated probabilities.
+
+    \item \textbf{Brier Score:} Represents $\frac{1}{N}\sum_{i=1}^N (p_i - y_i)^2$, the mean squared error between predicted probabilities and actual outcomes. Brier score ranges from 0, perfect, to 1, worst possible, and combines both calibration and discrimination into a single metric. The \textbf{Brier Skill Score} (BSS) rescales the Brier score relative to a naive baseline (predicting the mean make rate for every shot): $\text{BSS} = 1 - \text{Brier}/\text{Brier}_{\text{ref}}$, where positive values indicate improvement over the baseline.
+
+    \item \textbf{Accuracy and F1 Score:} Accuracy is the proportion of shots correctly classified using an optimized probability threshold ($t = 0.30$). Because made and missed shots are imbalanced, we also report the F1 score, which is the harmonic mean of precision (fraction of predicted makes that are actually made) and recall (fraction of actual makes that are predicted as made), providing a more informative summary of classification performance under class imbalance.
+
+    \item \textbf{Calibration Plots:} Group predictions into bins and compare the mean predicted probability to the observed frequency of makes in each bin. Perfect calibration corresponds to points lying on the 45-degree line, indicating that predicted probabilities match empirical frequencies.
+\end{itemize}
+Because our objective is interpretation instead of prediction, we want to focus more on the qualitative behavior of $g(\cdot)$ instead of just classification accuracy.
+
+\subsection{Results}
+
+\subsubsection{Model Performance}
+
+We fit an XGBoost gradient boosted tree model using nested 5-fold cross-validation with inner 3-fold grid search for hyperparameter tuning; selected hyperparameters are reported in Appendix~A. The model achieved the following cross-validated performance metrics:
+\begin{itemize}
+    \item \textbf{AUC:} 0.717 ± 0.025 (95\% CI)
+    \item \textbf{Log-loss:} 0.647 ± 0.004
+    \item \textbf{Brier Skill Score:} 0.009
+    \item \textbf{Accuracy:} 61.2\% (F1 score: 0.609, optimized threshold $t = 0.30$)
+\end{itemize}
+
+The AUC of 0.717 indicates moderate discriminative power, comparable to published benchmarks using only release features \citep{dalygrafstein2019}. For context, models incorporating additional contextual features like defender proximity and shot type achieve AUC values around 0.80 \citep{dalygrafsteinbornn2021}. The modest accuracy reflects the inherently stochastic nature of shot outcomes, with substantial variation attributable to factors beyond release kinematics.
+
+Figure~\ref{fig:confusion_matrix} shows the confusion matrix at the optimized threshold $t = 0.30$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.65\textwidth]{xgboost_final.png}
+\caption{Confusion matrix for the XGBoost shot-success model at the optimized classification threshold $t = 0.30$. Rows indicate actual outcomes; columns indicate predicted outcomes.}
+\label{fig:confusion_matrix}
+\end{figure}
+
+Critically for optimization purposes, the model exhibits perfectly reliable gradient directions with Spearman correlation $\rho = 1.000$ ($p < 0.001$) between predicted probabilities and observed make rates across prediction bins. This indicates the shot success surface has reliable gradient directions, which is what matters for optimization—we need correct directions in the success landscape, not precise individual shot probabilities.
+
+Figure~\ref{fig:calibration} shows the calibration plot, where predicted probabilities are grouped into bins and compared against observed make rates.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.65\textwidth]{calibration_final.png}
+\caption{Calibration plot for the XGBoost model. Each point represents the mean predicted probability versus the observed make rate within a prediction bin. Points near the dashed 45-degree line indicate well-calibrated predictions.}
+\label{fig:calibration}
+\end{figure}
+
+\subsubsection{Partial Dependence Analysis}
+
+To understand how predicted make probability varies with each release feature, we computed partial dependence plots (PDPs) that marginalize over all other features. Figure~\ref{fig:partial_dependence} shows the marginal effect of each feature on predicted make probability.
+
+Key findings include:
+\begin{itemize}
+    \item \textbf{Release angle:} Make probability is highest at low angles (30--45°) and declines sharply beyond 50°, contrary to biomechanical intuition favoring higher arcs. This may reflect confounding with shot distance (longer shots require flatter trajectories) or player selection effects.
+    \item \textbf{Release speed:} Make probability remains relatively constant across the observed range (15--35 ft/s), with slight peaks around 20 ft/s, suggesting controlled velocity matters more than extreme speed.
+    \item \textbf{Shot height:} Lower release heights (5--7 ft) show slightly higher make probability, possibly reflecting measurement artifacts or correlation with shot difficulty.
+    \item \textbf{Shot distance:} Make probability declines monotonically with distance, dropping from ~37\% at 20 ft to ~21\% at 35+ ft, consistent with known difficulty scaling.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{partial_dependence.png}
+\caption{Partial dependence plots showing marginal effects of each feature on predicted make probability. Release angle and shot distance exhibit the strongest relationships, though effects are modest overall.}
+\label{fig:partial_dependence}
+\end{figure}
+
+
+\section{Stage 4: Player-Specific Release Distributions}\label{sec:stage4}
+
+\subsection{Methodology}
+
+\paragraph{Motivation}
+To estimate player-specific optimal release targets that account for execution variability, we should characterize how each player's release characteristics are distributed. Players may have different mean release strategies and different levels of consistency in their execution.
+
+\paragraph{Notation}
+For shot $j$ by player $i$, let
+$R_{ij} = (\theta_{ij}, v_{ij}, z_{0,ij})^\top$ denote the release vector
+(angle, speed, and release height),
+$d_{ij}$ the shot distance, and
+$X_{ij} = (1, d_{ij})^\top$ the design vector (intercept and distance).
+Let $B_i$ denote the player-specific $3 \times 2$ coefficient matrix and
+$\Sigma_i$ the player-specific $3 \times 3$ covariance matrix.
+
+\paragraph{Model Specification}
+We model release behavior using a distance-adjusted multivariate normal regression:
+\[
+R_{ij} \mid d_{ij} \sim N_3(B_i X_{ij}, \Sigma_i),
+\]
+where $B_i$ describes how mean release parameters vary with distance and $\Sigma_i$ captures execution variability and correlation among release variables.
+
+We estimate $B_i$ via ordinary least squares:
+\[
+\hat{B}_i = (X_i^\top X_i)^{-1} X_i^\top R_i
+\]
+and the residual covariance as:
+\[
+\hat{\Sigma}_i = \frac{1}{n_i - 2} \hat{\varepsilon}_i^\top \hat{\varepsilon}_i
+\]
+where $\hat{\varepsilon}_i = R_i - X_i \hat{B}_i$ are the residuals.
+
+This formulation allows both the mean release strategy and variability structure to differ by player while accounting for systematic distance effects. The multivariate normal model produces interpretable elliptical level sets in release space and provides a tractable sampling distribution for the optimization procedure described in Section~\ref{sec:stage5}. Model adequacy is evaluated using marginal Q-Q plots, multivariate normality diagnostics, covariance-ellipse visualizations, and residual analysis from the distance-adjusted regression.
+
+\subsection{Results}
+
+For player-specific analysis, we focus on three elite shooters with sufficient sample sizes and diverse shooting profiles: Stephen Curry (300 shots, 43.7\% make rate), James Harden (143 shots, 35.7\%), and Kobe Bryant (176 shots, 24.4\%). The combined sample of 614 shots has a make rate of 36.3\%.
+
+\subsubsection{Distance-Adjusted Mean Release Parameters}
+
+Figure~\ref{fig:distance_adjusted_means} shows the estimated distance-adjusted regression lines for each player overlaid on the raw shot data. The fitted lines reveal how each player's mean release strategy varies with shot distance. Table~\ref{tab:distance_slopes} summarizes the estimated distance slopes (rate of change per foot of distance) for each release parameter.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{real_final_reg.png}
+\caption{Distance-adjusted mean release parameters by player. Left: Release angle vs. distance. Center: Release speed vs. distance. Right: Release height vs. distance. Regression lines show player-specific distance effects.}
+\label{fig:distance_adjusted_means}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Estimated distance slopes from MVN regression (change per foot of distance)}
+\label{tab:distance_slopes}
+\begin{tabular}{lrrr}
+\toprule
+Player & $\Delta$ Angle (deg/ft) & $\Delta$ Speed (ft/s per ft) & $\Delta$ Height (ft/ft) \\
+\midrule
+Stephen Curry & $-0.76$ & $+1.39$ & $-0.10$ \\
+James Harden & $+0.52$ & $+0.25$ & $-0.02$ \\
+Kobe Bryant & $-0.65$ & $+0.18$ & $-0.01$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Key findings:
+\begin{itemize}
+    \item \textbf{Release angle:} All three players have different effects of distance on release parameters. Curry's angle decreases from about 60° at 20 ft to 52° at 30 ft. Harden and Bryant's angles increase slightly with distance, staying in the 50-60° range. All players operate within similar ranges (50-70°, with NBA average $\approx$ 63°), suggesting they reach similar targets through different distance-adjustment strategies.
+
+    \item \textbf{Release speed:} Curry shows dramatic speed increases with distance (from $\approx$ 23 ft/s at 20 ft to $\approx$ 37 ft/s at 30 ft), while Harden and Bryant show much flatter profiles (staying between 28--32 ft/s). This reveals fundamentally different speed-adjustment strategies, with Curry relying heavily on velocity modulation while others maintain more constant speeds.
+
+    \item \textbf{Release height:} All three players maintain relatively stable release heights between 6.5--8 ft, with Curry and Harden slightly higher than Bryant. Heights decrease slightly with distance for all players, suggesting minor changes in jump mechanics as distance increases.
+\end{itemize}
+
+The key observation is that while all three players operate within similar parameter ranges (angles 50-70°, speeds 25-32 ft/s for most shots, heights 6.5-8 ft), they exhibit distinct distance-adjustment strategies. This suggests that similar performance levels can be achieved through different biomechanical approaches, motivating player-specific rather than universal optimization.
+
+\subsubsection{Execution Variability and Covariance Structure}
+
+Figure~\ref{fig:release_ellipses} visualizes the estimated covariance structure using 50\% and 90\% probability ellipses in pairwise feature space at the mean shot distance for each player. The ellipse size reflects execution variability, while orientation reveals correlation structure.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{cov_final.png}
+\caption{Release distribution ellipses (50\% and 90\% probability contours) for each player at mean distance. Left: angle vs. speed. Center: angle vs. height. Right: speed vs. height. Ellipse orientation reveals correlation structure; tighter ellipses indicate more consistent execution.}
+\label{fig:release_ellipses}
+\end{figure}
+ 
+The ellipse plots reveal substantial differences in execution variability across players. Curry exhibits the largest ellipses with extreme variability spanning approximately 35--70° in release angle and 15--45 ft/s in speed at the 90\% probability region, indicating the highest shot-to-shot variation among the three players. Bryant demonstrates medium-to-large ellipses with moderate variability, particularly in the release angle dimension (approximately ±10° spread at 90\% level). Harden's ellipses are noticeably the most compact, suggesting the tightest motor control and most consistent execution.
+
+The substantial variability observed even for elite NBA shooters underscores the importance of accounting for execution noise when identifying optimal release targets.
+
+Overall, the diagnostics support the MVN regression model, with the fitted distributions providing a reasonable and tractable approximation to player-specific release behavior suitable for Monte Carlo optimization. Model diagnostics (marginal Q-Q plots and residuals versus distance) are presented in Appendix~B.
+
+\subsubsection{Defensive Context and Execution Variability}
+
+The observed differences in execution variability raise a natural question: why does Harden exhibit the tightest covariance structure while Curry shows the largest? One hypothesis is that these differences reflect varying levels of defensive pressure. To investigate this, we incorporated defender proximity data from SportVU tracking to examine whether ellipse size varies systematically with the typical defensive pressure faced by each player.
+
+For each shot in our sample, we extracted the distance to the closest defender at release time. After removing outliers beyond 15 feet using standard IQR-based criteria, we computed average defender distances for each player: Curry faced an average defender distance of 6.5 ft, Harden 5.4 ft, and Bryant 5.8 ft. Figure~\ref{fig:defender_distributions} shows the complete distribution of defender distances for each player.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{defense_context_single.png}
+\caption{Defender distance distributions for each player. Curry (blue) faces the most space (6.5 ft avg), Harden (red) faces the tightest defense (5.4 ft avg), and Bryant (gold) is intermediate (5.8 ft avg). Green points indicate made shots; red points indicate missed shots. Outliers beyond 15 ft have been removed.}
+\label{fig:defender_distributions}
+\end{figure}
+
+The pattern is counterintuitive: Curry exhibits the largest execution variability despite facing the most defensive space (6.5 ft avg), while Harden shows the tightest mechanics despite facing the closest defensive pressure (5.4 ft avg). This inverts the naive expectation that tight defense would increase execution variability.
+
+To investigate whether execution variability varies within players as a function of defensive pressure, we classified each shot into ellipse regions using 3D Mahalanobis distance $d^2 = (R - \mu)^\top \Sigma^{-1} (R - \mu)$, where shots with $d^2 \leq \chi^2_{0.50}(3) \approx 2.37$ fall within the 50\% ellipse, shots with $2.37 < d^2 \leq \chi^2_{0.90}(3) \approx 6.25$ fall in the 50--90\% range, and shots with $d^2 > 6.25$ represent unusual execution outside the 90\% probability region. Figure~\ref{fig:ellipse_markers} shows the relationship between shot distance, defender distance, and ellipse region membership.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{ellipse_defense_markers.png}
+\caption{Shot distance versus defender distance with shots classified by ellipse region. Circle markers indicate shots within the 50\% ellipse (typical execution), square markers indicate 50--90\% range, and triangle markers indicate shots outside the 90\% ellipse (unusual execution). Green indicates made shots; red indicates missed shots. There is no clear pattern linking ellipse region to defender distance within any player.}
+\label{fig:ellipse_markers}
+\end{figure}
+
+One-way ANOVA tests comparing mean defender distance across ellipse regions found no significant differences for any player: Curry (F = 2.22, p = 0.111), Harden (F = 0.37, p = 0.689), Bryant (F = 0.27, p = 0.763). This indicates that shots within the typical 50\% ellipse do not systematically face different defensive pressure than shots with unusual execution patterns. The ellipse size may reflect overall defensive context rather than shot-by-shot defensive variations.
+
+The most plausible interpretation is that tight defense forces a narrow biomechanical window, yielding consistent release parameters and a compact covariance structure, while open defense permits mechanical variety across shot types (pull-ups, catch-and-shoot, step-backs), producing larger ellipses that reflect situational flexibility rather than inconsistency. 
+
+\section{Stage 5: Monte Carlo Optimization}\label{sec:stage5}
+
+\subsection{Methodology}
+
+\paragraph{Motivation}
+As established in Section~\ref{sec:stage4}, players differ in execution variability, and optimal targets should maximize expected make probability under each player's release distribution rather than assuming perfect consistency.
+
+\paragraph{Notation}
+For player $i$ at distance $d$, let $a = (\theta, v, z_0)$ denote the intended release target
+(angle, speed, and release height).
+Let $R = a + \varepsilon$ denote the realized release, where
+$\varepsilon \sim N_3(0,\Sigma_i)$.
+Let $g(R, d)$ denote the estimated make-probability surface from Section~\ref{sec:stage3}.
+Define $Q_i(a; d)$ as the expected make probability at target $a$ given
+player $i$'s variability, and let $a_i^\ast(d)$ denote the player-specific
+optimal target at distance $d$.
+Finally, let $\hat\mu_i(d) = B_i X(d)$ denote the observed mean release
+from Section~\ref{sec:stage4}.
+
+\paragraph{Optimization Procedure}
+We estimate $Q_i(a; d)$ using Monte Carlo integration: draw $\varepsilon^{(m)} \sim N_3(0,\Sigma_i)$ for $m=1,\ldots,M$, then approximate
+\[
+\widehat{Q}_i(a; d) = \frac{1}{M}\sum_{m=1}^M g(a + \varepsilon^{(m)}, d).
+\]
+We evaluate $\widehat{Q}_i(a; d)$ over a grid of plausible targets $a$ centered near the player's fitted mean release $\hat\mu_i(d)$ from Section~\ref{sec:stage4}, then select
+\[
+\hat a_i^\ast(d) = \arg\max_a \widehat{Q}_i(a; d).
+\]
+
+For each player and distance grouping, we compare the observed mean release $\hat\mu_i(d)$ to the estimated optimal target $\hat a_i^\ast(d)$ via the gap
+\[
+\widehat{Q}_i(\hat a_i^\ast; d) - \widehat{Q}_i(\hat\mu_i; d),
+\]
+which measures whether players center their release distributions near their own predicted optimum. This optimization framework follows \citet{slegers2022}, who showed that optimal targets should account for execution noise. By integrating over each player's own variability, we identify release targets that are robust to fluctuations in execution, rather than optimizing for unrealistic perfect consistency.
+
+\subsection{Results}
+
+\subsubsection{Optimal Release Targets}
+
+For each player and shot distance, we estimated the expected make probability surface $Q_i(a; d)$ by integrating the XGBoost success model over the player's fitted release distribution, discretizing the angle-speed space into a grid covering the observed range of each player's shots and evaluating $Q_i$ at each grid point using 2,500 Monte Carlo samples per point.
+
+The optimization identified distinct optimal targets for each player that account for their execution variability. At typical three-point distance (24 ft), the estimated optimal targets are:
+
+\begin{itemize}
+    \item \textbf{Curry:} Release angle 52°, speed 28 ft/s
+    \item \textbf{Harden:} Release angle 58°, speed 26 ft/s
+    \item \textbf{Bryant:} Release angle 55°, speed 27 ft/s
+\end{itemize}
+
+Figure~\ref{fig:heatmaps} shows the expected make probability surface $Q_i(a; d)$ for each player across four shot distances. The white dot marks the player's observed mean release; the black dot marks the estimated optimal target.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{monte.jpg}
+\caption{Expected make probability heatmaps for Curry (top), Harden (middle), and Bryant (bottom) at shot distances of 22, 24, 26, and 28 ft. The white dot indicates the player's observed mean release; the black dot indicates the estimated optimal target at each distance. Warmer colors indicate higher predicted make probability.}
+\label{fig:heatmaps}
+\end{figure}
+
+These targets differ from the observed mean release parameters by modest amounts, typically 2--5° in angle and 1--3 ft/s in speed. The direction of adjustment varies by player: Curry's optimal target is slightly flatter and faster than his observed mean, while Harden's optimal is slightly higher and slower. Bryant's optimal lies close to his observed mean, suggesting he may already shoot near his individual optimum.
+
+\subsubsection{Estimated Performance Gains}
+
+Comparing predicted make probability at the optimal targets versus observed mean release parameters yields estimated performance gains. The model estimates between 0--2 percentage points improvement in shot probability if players adjust their mean release parameters toward their individual optima. Figure~\ref{fig:estima} shows these gains by player and shot distance, with error bars reflecting Monte Carlo uncertainty.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{estima.jpeg}
+\caption{Expected make-probability improvement from targeting the optimal versus observed mean release, by player and shot distance. Height and horizontal angle are fixed at player means; the grid shifts over release angle $\theta$ and speed $v$. Error bars indicate Monte Carlo uncertainty. Curry shows the largest gains, particularly at 22 ft.}
+\label{fig:estima}
+\end{figure}
+
+These gains are small in absolute terms but potentially meaningful over a full season. For Curry, who attempted 886 three-pointers in the 2015--2016 season, a gain of up to 2 percentage points would translate to approximately 0--15 additional made shots over the course of the year. The range reflects uncertainty in both the model predictions and the direction of each player's optimization gap.
+
+The modest size of these gains reflects two factors. First, elite NBA shooters already operate near locally optimal regions of the success surface through extensive practice and coaching feedback. Second, the shot success model has limited discriminative power (AUC = 0.717), so predicted differences between nearby release parameters are small. However, even small percentage improvements can be strategically valuable in high-stakes competitive settings where games are often decided by narrow margins.
+
+\section{Discussion}\label{sec:discussion}
+
+This study developed a statistical pipeline from NBA tracking data to player-specific optimal release targets, combining velocity-based release detection, gradient boosted tree modeling, multivariate normal regression, and Monte Carlo optimization. Our primary findings are fourfold.
+
+First, the XGBoost shot success model achieves moderate discriminative performance (AUC = 0.717) comparable to published benchmarks using only release features, and exhibits perfectly reliable gradient directions with Spearman correlation $\rho = 1.000$ ($p < 0.001$) between predicted probabilities and observed make rates. This indicates that while individual shot outcomes are highly stochastic, the fitted success surface correctly identifies which directions in release parameter space lead to higher make probability. For optimization purposes, reliable gradient directions are more critical than precise shot-by-shot predictions.
+
+Second, elite NBA shooters exhibit markedly different execution variability profiles despite similar mean release strategies (Section~\ref{sec:stage4}). Notably, incorporating defender proximity data revealed a counterintuitive pattern: tighter defense is associated with more consistent mechanics, not less, suggesting that covariance ellipses reflect situational constraints as much as motor control precision.
+
+Third, optimal release targets should account for player-specific execution noise rather than universal prescriptions. A player with tight motor control can target steep gradients in the success surface, while a player with greater execution variability requires conservative targets in flatter regions where deviations from the aim point do not drastically reduce expected make probability. This player-specific heterogeneity motivates individualized coaching strategies rather than one-size-fits-all mechanical prescriptions.
+
+Fourth, Monte Carlo optimization identified player-specific optimal targets that differ across players and produce modest but potentially meaningful performance gains. Estimated improvements range from 0--2\% in make probability, which translate to approximately 0--15 additional made shots per season for high-volume shooters such as Curry, who attempted 886 three-pointers in the 2015--2016 season. Elite players already shoot close to their individual optima, but systematic optimization gaps exist. The framework demonstrates that accounting for execution variability when identifying optimal targets is computationally feasible and produces player-specific recommendations that differ from universal prescriptions.
+
+Several limitations warrant discussion. While we incorporated defender proximity data to explain execution variability patterns, the shot success model itself does not include defensive pressure as a predictor, nor does it account for game situation or fatigue. The model uses only release-level features and shot distance, omitting post-release trajectory information that has been shown to improve prediction in prior work \citep{dalygrafstein2019}. Additionally, the distance-adjusted MVN model assumes constant covariance across distances, which may not hold for shots substantially beyond the three-point line or for players with distance-dependent consistency patterns.
+
+Future work should extend this framework in several directions. Most directly, defender proximity could be incorporated into the shot success model itself to test whether defensive pressure moderates the relationship between release features and make probability, potentially revealing context-dependent optimal targets. Expanding beyond three case studies would allow identification of shooting variability archetypes across the league and test whether the defensive context patterns observed here generalize. Validation using more recent tracking data with improved positional accuracy and temporal resolution would strengthen the findings. Ultimately, translating these results into actionable tools for coaches and players, formats that account for biomechanical constraints and training feasibility, would be necessary for practical adoption.
+
+Despite these limitations, this work demonstrates that a complete statistical pipeline from raw tracking data to player-specific optimal release targets is feasible. The framework successfully characterizes individual shooting heterogeneity, quantifies execution variability, and identifies meaningful optimization gaps, establishing a foundation for data-driven, personalized coaching interventions.
+
+% References
+\newpage
+\bibliographystyle{asa}  % Using asa.bst for this style
+\bibliography{myrefs} % myrefs.bib is the file with BibTeX chunks
+
+\newpage
+\appendix
+
+\section{XGBoost Model Specification}\label{app:xgboost}
+
+The XGBoost gradient boosted tree classifier is configured with the following hyperparameters, selected via nested cross-validation:
+
+\paragraph{Final Model Hyperparameters:}
+\begin{itemize}
+    \item \textbf{Tree depth (max\_depth):} 4
+    \item \textbf{Learning rate (learning\_rate):} 0.01
+    \item \textbf{Number of estimators (n\_estimators):} 100
+    \item \textbf{Minimum child weight (min\_child\_weight):} 3 (prevents overfitting to small samples)
+    \item \textbf{Row subsampling (subsample):} 1.0 (use all training samples per tree)
+    \item \textbf{Objective:} binary:logistic
+    \item \textbf{Evaluation metric:} Log-loss (cross-entropy)
+\end{itemize}
+
+Hyperparameters were selected using nested 5-fold cross-validation with inner 3-fold grid search optimizing log-loss. The shallow max\_depth (4) and low learning\_rate (0.01) prioritize smooth probability surfaces for optimization over predictive accuracy.
+
+\section{MVN Model Diagnostics}\label{app:diagnostics}
+
+We assess the multivariate normality assumption using marginal Q-Q plots and residual plots.
+
+Figure~\ref{fig:qq_residuals} shows marginal Q-Q plots for the distance-adjusted residuals $\hat{\varepsilon}_{ij}$ for each player and feature. All three players show excellent adherence to normality for release speed and height, with points lying close to the diagonal. Release angle shows good normality for Harden and Bryant, while Curry exhibits mild upper-tail deviations, consistent with his higher variability and occasional extreme release angles.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{qq.png}
+\caption{Marginal Q-Q plots of distance-adjusted residuals for each player (rows) and release parameter (columns). Points near the diagonal indicate consistency with the normal assumption. Curry shows mild angle tail deviations; Harden and Bryant exhibit strong normality across all features.}
+\label{fig:qq_residuals}
+\end{figure}
+
+Figure~\ref{fig:residuals_distance} displays residuals versus shot distance for each player and release parameter to assess heteroscedasticity. If the constant-covariance assumption of the MVN model were violated, we would expect the spread of residuals to fan out or contract systematically as distance increases. Instead, the locally smoothed trend lines remain flat around zero across the full distance range for all three players and all three release features, with no evidence of systematic bias or increasing variance. This supports the assumption that the residual covariance structure $\hat{\Sigma}_i$ is approximately constant across shot distances, validating the use of a single covariance matrix per player in the Monte Carlo optimization stage.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{hetero.png}
+\caption{Distance-adjusted residuals versus shot distance for each player (rows) and release parameter (columns). Smoothed trends (black lines) remain flat, supporting the assumption of distance-independent residual variability. Orange points show individual shot residuals.}
+\label{fig:residuals_distance}
+\end{figure}
+
+\section{Monte Carlo Sampling Verification}\label{app:mc}
+
+Figure~\ref{fig:sampled_releases} shows release vectors sampled from each player's fitted MVN distribution at $d = 24.0$ ft, serving as a sanity check that the sampling procedure correctly reflects the estimated covariance structure. The diamond markers indicate the predicted mean release for each player at this distance. The shape and spread of each player's point cloud should closely mirror the ellipse geometries from Figure~\ref{fig:release_ellipses}; a mismatch would indicate an error in the sampling implementation. The close correspondence observed here confirms that the MVN distributions are being sampled correctly and are appropriate for use in the Monte Carlo optimization stage.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{samples_final.png}
+\caption{Sampled release vectors from the fitted MVN distributions at $d = 24.0$ ft (diamonds = predicted mean). Left: angle vs. speed. Center: angle vs. height. Right: speed vs. height.}
+\label{fig:sampled_releases}
+\end{figure}
+
+Each point represents one simulated shot attempt from 10,000 Monte Carlo draws per player. The shape and spread of the sampled point clouds correspond directly to the ellipse geometries in Figure~\ref{fig:release_ellipses}, confirming that the MVN models provide an appropriate sampling distribution for Monte Carlo integration in the optimization procedure.
+
+\section{Software}\label{app:software}
+
+All preprocessing, feature extraction, and preliminary modeling are conducted in Python 3.9. Data handling and visualization use \texttt{pandas} \citep{mckinney2010pandas}, \texttt{numpy} \citep{harris2020numpy}, and \texttt{matplotlib} \citep{hunter2007matplotlib}. Trajectory smoothing and derivative estimation are implemented using custom Savitzky--Golay-style routines in Python. Predictive modeling is implemented using \texttt{scikit-learn} \citep{pedregosa2011sklearn} and \texttt{xgboost} \citep{chen2016xgboost}. Statistical methods are implemented using \texttt{scipy} \citep{virtanen2020scipy}.
+
+
+\end{document}  % --------------------------------------------------------------------------------

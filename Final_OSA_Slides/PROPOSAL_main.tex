@@ -1,0 +1,952 @@
+\documentclass{beamer}
+% Copyright 2008  by Daina Chiba  <daina.chiba@gmail.com>
+%
+% This file can be redistributed and/or modified under
+% the terms of the GNU Public License, version 2.
+
+% Example presentation template file for beamerthemeRice version 0.02 (2008/11/22)
+
+%===============================================================%
+\mode<presentation> %use <handout> for handout mode
+{
+
+\useoutertheme{infolines}  % PUT BEFORE OTHER THEME OPTIONS TO FORCE "FOOTLINE" WITH INFO AND SLIDE #
+\usetheme[compress, ricet, numbers]{Rice}
+% \usetheme[ricet, smoothb]{Rice}
+%\usetheme[riceb, minimal]{Rice}
+	% [ricet]		show the \Large "RICE" word mark at the top-right
+	% [ricetm]		show the \large "RICE" word mark at the top-right
+	% [ricets]		show the \small "RICE" word mark at the top-right
+	% [riceb]		show the "RICE" word mark at the bottom-left
+	% [compress]	show only the current section / subsection in the top navigation area.
+	%			recommended if you have more than three subsections in at least one section
+	% [minimal]	hide top navigation
+	% [numbers]	show page numbers at the bottom-right
+	% [noshadow]	remove shadow
+	% [nologo]	remove Rice logo from the title page
+	% [ricegray]	use ricegray instead of riceblue
+	% [bgricegray]	use ricegray as background color
+	% [bggray]	use light gray as background color
+	% [smoothb]	top navigation with balls
+\usefonttheme[onlymath]{serif}
+
+
+
+\setbeamercovered{transparent}
+}
+% In case you want to use other themes with riceblue...
+%\usetheme{Frankfurt}
+% AnnArbor, Antibes, Berlin, Berkeley, Bergen, Boadilla, boxes, CambridgeUS, Copenhagen
+% Darmstadt, Dresden, Frankfurt
+%\usecolortheme{riceowl}
+
+\usepackage[english]{babel}
+
+\usepackage{booktabs}
+\usepackage{mathptmx}
+\usepackage{helvet}
+\usepackage{courier}
+% \usepackage{arev}
+\usepackage[T1]{fontenc}
+\usepackage{trajan}
+\usepackage{natbib}  % ********* added for STAT 450
+\setbeamersize{text margin left=1cm}  % make left margin larger
+
+\beamertemplatenavigationsymbolsempty  % remove navigation symbols
+%===============================================================%
+
+\title[Optimal Shooting Arc]{Predicting Optimal Shooting Arcs in Basketball}
+
+\author{Monica Liu, Aaron Wu, \& Andrew Sun}
+
+\setbeamerfont{footnote}{size=\tiny}
+\institute{Advisors: Dr. Elizabeth McGuffey\footnote{Associate Teaching Professor, Rice University, Department of Statistics}, Dr. Scott Powers\footnote{Assistant Professor, Rice University, Department of Sports Analytics}, Veronica Patterson\footnote{PhD Student, Rice University, Department of Statistics}}
+
+\date{March 2026}
+
+
+
+
+\begin{document}
+
+% Comment out the following to remove the header & footer from the title page
+% \thispagestyle{empty}
+
+\begin{frame}
+ \titlepage
+
+ % Optional: Add background image to title page
+ % \usebackgroundtemplate{\includegraphics[width=\paperwidth,height=\paperheight]{court.png}}
+\end{frame}
+
+\begin{frame}{Introduction}
+
+\vspace{-0.3em}
+
+\begin{columns}
+\begin{column}{0.5\textwidth}
+\footnotesize
+\textbf{The Efficiency Revolution:}
+\begin{itemize}
+    \item Modern NBA success is defined by high-volume, high-efficiency shooting.
+    \item Teams now prioritize mathematical optimization of shot selection and form.
+\end{itemize}
+
+\vspace{0.2em}
+
+\textbf{The Physics of the Shot:}
+\begin{itemize}
+    \item Every shot is an interaction of release angle, speed, and height.
+\end{itemize}
+
+\vspace{0.2em}
+
+\textbf{Three Elite Shooters, Three Forms:}
+\begin{itemize}
+    \item \textbf{Curry:} High-arc, ultra-fast release.
+    \item \textbf{Harden:} Lateral separation (step-back) focus.
+    \item \textbf{Bryant:} Verticality and mid-range fadeaways.
+\end{itemize}
+\end{column}
+\begin{column}{0.50\textwidth}
+\vspace{-0.5em}
+\begin{figure}
+    \centering
+    \begin{minipage}{0.40\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{curry.jpg}
+    \end{minipage}
+    \hfill
+    \begin{minipage}{0.40\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{harden.png}
+    \end{minipage}
+
+    \vspace{0.1em}
+    \tiny
+    \begin{minipage}{0.40\linewidth}
+        \centering
+        Stephen Curry\\
+        \textit{Getty Images, 2016}
+    \end{minipage}
+    \hfill
+    \begin{minipage}{0.40\linewidth}
+        \centering
+        James Harden\\
+        \textit{NBA Photos, 2015}
+    \end{minipage}
+
+    \vspace{0.5em}
+    \includegraphics[width=0.40\linewidth]{bryant.jpg}
+
+    \vspace{0.1em}
+    \tiny
+    \begin{minipage}{0.40\linewidth}
+        \centering
+        Kobe Bryant\\
+        \textit{AP Photo/ESPN, 2016}
+    \end{minipage}
+\end{figure}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+\begin{frame}{Research Question}
+
+\begin{columns}
+\begin{column}{0.43\textwidth}
+\small
+\textbf{Main Question:}
+\begin{itemize}
+    \item Do different players have different optimal shooting strategies?
+\end{itemize}
+
+\vspace{0.5em}
+
+\textbf{Existing Work:}
+\begin{itemize}
+    \item Hamilton (1997): Universal optimal arc based on geometry and a physics-based model
+    \item Slegers et al. (2022): Computational simulations show player-specific optima exist due to biomechanical constraints
+\end{itemize}
+\end{column}
+\begin{column}{0.52\textwidth}
+\begin{figure}
+    \centering
+    \includegraphics[width=1.05\linewidth]{trajectory_kobe.png}
+\end{figure}
+\small
+\textbf{Our Goal:} Quantify player-specific optimal release targets by leveraging high-fidelity NBA tracking data
+\end{column}
+\end{columns}
+
+\end{frame}
+
+\begin{frame}{Pipeline}
+
+\vspace{-0.5em}
+
+\begin{figure}
+    \centering
+    \hspace*{-0.6cm}
+    \includegraphics[width=0.95\textwidth]{pipeline.png}
+\end{figure}
+
+\end{frame}
+
+
+\section{Data}
+
+\subsection{Stage 0}
+
+\begin{frame}{Stage 0: Data Source}
+
+\small 
+\textbf{NBA SportVU Dataset} (Seward 2018) | \textbf{2015--2016 season}
+
+\vspace{0.5em}
+
+\textbf{Coverage:}
+\begin{itemize}
+    \item 636 regular-season games (1,230 total)
+    \item Ball tracking at 25 frames per second with $(x,y,z)$ coordinates
+    \item Play-by-play event logs with shot outcomes
+\end{itemize}
+
+\vfill 
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.7\linewidth]{court.png}
+\end{figure}
+
+\end{frame}
+
+
+\begin{frame}{Stage 0: Sample Construction}
+
+\vspace{0.5em}
+
+\footnotesize
+After filtering, we have \textbf{18,143} total 3PT shots with a make rate of \textbf{35.1\%}.
+
+\vspace{0.3em}
+
+\begin{table}[h]
+\centering
+\footnotesize
+\begin{tabular}{lrr}
+\hline
+\textbf{Player} & \textbf{N} & \textbf{Make rate (\%)} \\
+\hline
+Stephen Curry & 300 & 43.7 \\
+James Harden & 143 & 35.7 \\
+Kobe Bryant & 176 & 24.4 \\
+\hline
+\textbf{Total (3 players)} & \textbf{614} & \textbf{36.3} \\
+\hline
+\end{tabular}
+\end{table}
+
+\vspace{0.5em}
+
+\footnotesize
+\textbf{Why these 3 players?} 
+\begin{itemize}
+    \item Diverse shooting styles
+    \item Varied make rate (Kobe is much worse than Steph)
+    \item High volume (sample size)
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}{Stage 0: Data Quality Challenges}
+
+\small
+\textbf{Why Data Cleaning Was Critical:}
+
+\vspace{0.3em}
+
+\begin{enumerate}
+    \item \textbf{Timestamp Misalignment}
+    \begin{itemize}
+        \item Play-by-play timestamps are hand-recorded
+        \item Often lag by 5-25 seconds
+    \end{itemize}
+
+    \vspace{0.2em}
+
+    \item \textbf{Overlapping Event Windows}
+    \begin{itemize}
+        \item Event windows logged in the dataset overlap naturally
+        \item Very difficult to isolate each shot
+    \end{itemize}
+
+    \vspace{0.2em}
+
+    \item \textbf{Measurement Noise}
+    \begin{itemize}
+        \item Raw data contains spikes/artifacts
+        \item Derivative-based feature extraction amplifies noise
+    \end{itemize}
+\end{enumerate}
+
+\vspace{0.3em}
+
+\textbf{Solution:} Two-Step Cleaning pipeline for reliable features
+
+\end{frame}
+
+
+\section{Methods \& Results}
+
+\subsection{Stage 1}
+
+\begin{frame}{Stage 1: Velocity-Based Release Detection}
+
+\textbf{Challenge:} PBP timestamps unreliable for precise release timing
+
+\vspace{0.5em}
+
+\textbf{Physics-Based Solution:} Horizontal speed constant during free flight
+
+\vspace{0.5em}
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.75\linewidth]{horizontal_speed_release.png}
+\end{figure}
+
+\textbf{Data Cleaning Steps:}
+\begin{itemize}
+    \item Compute frame-to-frame velocity: $v_j^{\text{horiz}}(t) = \sqrt{v_x^2 + v_y^2}$
+    \item Apply 5-frame median filter to remove measurement spikes
+    \item Detect sustained constancy ($\pm$3.5 ft/s for 20+ frames)
+    \item Purple star = detected release transition to free flight
+\end{itemize}
+
+\end{frame}
+
+\subsection{Stage 2}
+
+\begin{frame}{Stage 2: Feature Extraction}
+
+\begin{columns}
+\begin{column}{0.45\textwidth}
+\small
+\textbf{Challenge:} Derivatives amplify noise
+
+\vspace{0.3em}
+
+\textbf{Solution:} Savitzky-Golay smoothing
+
+\vspace{0.3em}
+
+\textbf{Features:}
+\begin{itemize}
+    \item Angle: $\theta = \arctan\left(\frac{\dot{z}}{\sqrt{\dot{x}^2 + \dot{y}^2}}\right)$
+    \item Speed: $v = \sqrt{\dot{x}^2 + \dot{y}^2 + \dot{z}^2}$
+    \item Height: $z_0$
+\end{itemize}
+
+\vspace{0.3em}
+
+\textbf{Result:} 18,066 shots extracted
+\end{column}
+\begin{column}{0.53\textwidth}
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth]{kdshot.png}
+\end{figure}
+\tiny
+Raw data (points) vs. smoothed (curve). Red = release point. Filter preserves shape while reducing noise.
+\end{column}
+\end{columns}
+
+\end{frame}
+
+\begin{frame}{Stage 2: Extracted Feature Summary}
+
+\textbf{Sanity Check:} After data cleaning and feature extraction from Stages 1--2
+
+\vspace{0.5em}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lrrrc}
+\toprule
+\textbf{Feature} & \textbf{Mean} & \textbf{Std} & \textbf{Range}\\
+\midrule
+Release angle (\textdegree)  & 52.71 &  5.92 & [ -0.95,  89.11]     \\
+Release speed (ft/s)         & 29.72 &  3.14 & [9.49, 102.51]     \\
+Shot height (ft)             &  7.63 &  1.18 & [0.06, 16.35]   \\
+Shot distance (ft)           & 25.05 &  2.33 &  [22.20,  83.27]   \\
+Horizontal angle (\textdegree)     &  -0.07  & 13.35 & [-177.19, 179.58] \\
+\bottomrule
+\end{tabular}
+\end{table}
+\vspace{0.5em}
+
+\textbf{Observations:}
+\begin{itemize}
+    \item Means are physically reasonable, but extreme outliers present
+    \item We implement basic outlier filtering to remove unrealistic shots
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Stage 2: Feature Distributions: Made vs.\ Missed}
+\begin{figure}
+    \centering
+    \includegraphics[width=1.0\linewidth]{feature_dist_final.png}
+\end{figure}
+\small
+\begin{itemize}
+    \item Heavy overlap; no single feature cleanly separates outcomes
+    \item \textbf{Consistent with biomechanics literature:} release parameters explain little variance (Cabarkapa 2022, $R^2 \approx 0.005$--$0.012$)
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Stage 2: Pairwise Feature Relationships}
+\begin{figure}
+    \centering
+    \includegraphics[width=1.0\linewidth]{noleg.png}\\[-6pt]
+    \raggedright
+    \includegraphics[width=0.1\linewidth]{makemiss.png}
+\end{figure}
+
+\small
+\textbf{Key Takeaway:}
+\begin{itemize}
+    \item Features show correlation (angle-speed, angle-height)
+    \item Made shots (green) cluster in specific regions
+    \item \textbf{Motivates XGBoost:} Need flexible model for complex patterns
+\end{itemize}
+\end{frame}
+
+\subsection{Stage 3}
+
+\begin{frame}{Stage 3: XGBoost Shot Success Model}
+
+\small
+% \textbf{Goal:} Model $\Pr(\text{Make} \mid \theta_{vert.}, \theta_{horiz.}, v, z_0, d)$\footnote{$\theta_{vert.}$ = vertical release angle, $\theta_{horiz.}$ = horizontal release angle, $v$ = release speed, $z_0$ = release height, $d$ = shot distance}
+
+\renewcommand{\thefootnote}{\fnsymbol{footnote}}
+\setcounter{footnote}{0}
+\textbf{Goal:} Model $\Pr(\text{Make} \mid \theta_{vert.}, \theta_{horiz.}, v, z_0, d)$\footnote{$\theta_{vert.}$ = vertical release angle, $\theta_{horiz.}$ = horizontal release angle, $v$ = release speed, $z_0$ = release height, $d$ = shot distance}
+
+\vspace{0.3em}
+
+\begin{columns}[t]
+\begin{column}{0.50\textwidth}
+
+\vspace{.25em}
+\hspace{1.5em}\textbf{Method:} Gradient boosted trees
+\begin{itemize}
+    \item Nonlinear relationships
+    \item Smooth surfaces for optimization
+\end{itemize}
+\end{column}
+\begin{column}{0.50\textwidth}
+
+\vspace{.25em}
+\textbf{Dataset:}
+\begin{itemize}
+    \item N = 3,080 shots (35.1\%)
+    \item Physics-validated features
+    \item Nested 5-fold CV
+\end{itemize}
+\end{column}
+\end{columns}
+
+\vspace{0.3em}
+
+\begin{columns}[t]
+\begin{column}{0.5\textwidth}
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth]{diagram.jpeg}
+\end{figure}
+\end{column}
+\begin{column}{0.50\textwidth}
+
+\vspace{2em}
+\textbf{Hyperparameters:}
+\begin{itemize}
+    \item Max depth: 4
+    \item Learning rate: 0.01
+    \item Estimators: 100
+\end{itemize}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+\begin{frame}{Stage 3: Confusion Matrix}
+
+\begin{columns}
+\begin{column}{0.45\textwidth}
+\begin{figure}
+    \centering
+    \includegraphics[width=0.8\linewidth]{xgboost_final.png}
+    \label{fig:xgboost}
+\end{figure}
+\end{column}
+\begin{column}{0.6\textwidth}
+\small
+\textbf{Metrics:}
+\begin{itemize}
+    \item \textbf{Accuracy(Acc):} $\frac{\text{Correct predictions}}{\text{Total predictions}}$
+    \item \textbf{F1:} $2 \cdot \frac{\text{Precision} \times \text{Recall}}{\text{Precision} + \text{Recall}}$
+    \item \textbf{AUC:} Area under the ROC curve
+\end{itemize}
+
+\vspace{0.3em}
+
+\textbf{Notes:}
+\begin{itemize}
+    \item AUC $\approx$ 0.7168
+    \item Published benchmarks including non-release features (defender, shot context) achieve AUC $\approx$ 0.8 (Shah 2016)
+    \item Individual shot prediction inherently limited, not our goal
+\end{itemize}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+\begin{frame}{Stage 3: Value of Model}
+\begin{figure}
+    \centering
+    \includegraphics[width=0.45\linewidth]{calibration_final.png}
+\end{figure}
+
+\small
+\textbf{What this means for optimization:}
+\begin{itemize}
+    \item Spearman $\rho = 1.000$ ($p = 0.000$)
+    \item Model has very \textbf{reliable gradient directions}
+    \item Stage 5 needs correct directions, not precise probabilities
+\end{itemize}
+\end{frame}
+
+\subsection{Stage 4}
+
+\begin{frame}{Stage 4: MVN Player Distributions}
+
+\textbf{Model:} $R_{ij} \mid d_{ij} \sim N_3(B_i X_{ij}, \Sigma_i)$
+
+\vspace{0.5em}
+
+Where:
+\renewcommand{\thefootnote}{\fnsymbol{footnote}}
+\setcounter{footnote}{0}
+\begin{itemize}
+    \item $R_{ij} = (\theta, v, z_0)$ = release vector\footnote{$\theta$ = release angle, $v$ = release speed, $z_0$ = release height}
+    \item $B_i$ = player-specific coefficient matrix (distance effects)
+    \item $\Sigma_i$ = player-specific covariance (execution variability)
+\end{itemize}
+
+\vspace{0.5em}
+
+\textbf{Captures:}
+\begin{itemize}
+    \item How mean release varies with distance
+    \item Player-specific consistency (tight vs. variable)
+\end{itemize}
+
+\vspace{0.5em}
+
+\end{frame}
+
+\begin{frame}{Stage 4: Distance-Adjusted Mean Release Parameters}
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.95\linewidth]{real_final_reg.png}
+\end{figure}
+
+\footnotesize
+\textbf{Context:} Distinct forms: Curry (quick/high), Harden (step-back), Bryant (fadeaway)
+\vspace{0.2em}
+
+\textbf{Key:} Despite distinct techniques, \textbf{similar mean strategies}
+\begin{itemize}
+    \item \textbf{Angle:} 50--70° (NBA avg $\approx$ 63°) — geometry constraint
+    \item \textbf{Speed:} Curry increases (23$\rightarrow$37 ft/s); Harden/Bryant flat
+    \item \textbf{Height:} 6.5--8 ft, decrease with distance
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}{Stage 4: Execution Variability}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=1\linewidth]{cov_final.png}
+\end{figure}
+
+\small
+\textbf{Covariance Ellipses Reveal Player Differences:}
+\begin{itemize}
+    \item \textbf{\textcolor[HTML]{1D428A}{Curry:}} Largest $\rightarrow$ highest variability
+    \item \textbf{\textcolor[HTML]{FDB927}{Bryant:}} Medium $\rightarrow$ moderate variability
+    \item \textbf{\textcolor[HTML]{e4004c}{Harden:}} Tightest $\rightarrow$ most consistent
+\end{itemize}
+
+\end{frame}
+
+
+
+\subsection{Stage 5}
+
+\begin{frame}{Stage 5: Monte Carlo Optimization}
+  \renewcommand{\thefootnote}{\fnsymbol{footnote}}
+  \setcounter{footnote}{0}
+  \textbf{Expected make probability} at candidate target $(\theta_0, v_0)$ is given by:\footnote{$\theta$ = release angle, $v$ = release speed, $\bar{z}_i$ = player mean release height, $d$ = shot distance}
+  \vspace{0.4em}
+  $$Q_i(\theta_0, v_0) = \mathbb{E}_{\varepsilon \sim N(0,\,\Sigma_i^{[\theta,v]})}\bigl[\,g(\theta_0+\varepsilon_\theta,\; v_0+\varepsilon_v,\; \bar{z}_i,\;
+  d)\,\bigr]$$
+  \vspace{0.2em}
+  {\small We fix height at player mean $\bar{z}_i(d)$; horizontal angle at $0°$.}
+  \vspace{0.5em}
+
+  \begin{itemize}
+      \item Sample $M = 2{,}500$ noise draws from the player's fitted
+            (angle, speed) covariance $\Sigma_i^{[\theta,v]}$
+      \item Shift the cloud across a fine $(\theta_0, v_0)$ grid and
+            evaluate $Q_i$ at each point
+      \item Optimal target $(\theta^\ast, v^\ast)$ is the grid point
+            maximizing $Q_i$ (Slegers et al., adapted)
+  \end{itemize}
+  \end{frame}
+
+\begin{frame}{Stage 5: Optimal Release Targets}
+
+\begin{figure}[htbp]
+    \centering
+
+    % Top row: distributions
+    \begin{minipage}{0.3\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{curr_final.png}
+    \end{minipage}
+    \hfill
+    \begin{minipage}{0.3\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{harden_final.png}
+    \end{minipage}
+    \hfill
+    \begin{minipage}{0.3\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{kobe_final.png}
+    \end{minipage}
+
+    \vspace{0.5em}
+
+    % Bottom row: player images
+    \begin{minipage}{0.3\textwidth}
+        \centering
+        \includegraphics[width=0.6\linewidth]{curry.jpg}
+
+        \vspace{0.1em}
+        \tiny
+        Stephen Curry\\
+        \textit{Getty Images, 2016}
+    \end{minipage}
+    \hfill
+    \begin{minipage}{0.3\textwidth}
+        \centering
+        \includegraphics[width=0.6\linewidth]{harden.png}
+
+        \vspace{0.1em}
+        \tiny
+        James Harden\\
+        \textit{NBA Photos, 2015}
+    \end{minipage}
+    \hfill
+    \begin{minipage}{0.3\textwidth}
+        \centering
+        \includegraphics[width=0.7\linewidth]{bryant.jpg}
+
+        \vspace{0.1em}
+        \tiny
+        Kobe Bryant\\
+        \textit{AP Photo/ESPN, 2016}
+    \end{minipage}
+\end{figure}
+\end{frame}
+
+\begin{frame}{Stage 5: Optimal Improvement Estimation}
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.85\linewidth]{estima.png}
+\end{figure}
+
+\begin{itemize}
+    \item Our model estimates between \textbf{0-2 percentage points} improvement in shot probability if players adjust their mean release parameters
+    \item Steph Curry took 886 3-Pt attempts in 2015-2016, $\approx$ 0-15 extra shots made
+\end{itemize}
+
+\end{frame}
+
+\section{Discussion \& Next Steps}
+
+\begin{frame}{Future Work}
+
+\textbf{Extensions to Strengthen the Analysis:}
+\begin{itemize}
+    \item \textbf{Add game context:} incorporate defender proximity, contest level, and shot type to better explain make probability
+    \item \textbf{Scale across players:} expand beyond Curry, Harden, and Bryant to test whether variability patterns generalize league-wide
+    \item \textbf{Use richer tracking data:} improve the data processing pipeline (still too much noise), or use better data from newer tracking systems
+\end{itemize}
+
+\vspace{0.4em}
+\textbf{Longer-Term Goal:} connect player-specific variability to \textbf{coaching insights} about which adjustments are realistic and worthwhile
+
+\end{frame}
+
+\begin{frame}{Key Takeaways}
+
+\footnotesize
+\begin{itemize}
+    \item The main player-specific difference is \textbf{execution variability}
+    \item Our shot-success model is useful because it gives \textbf{reliable optimization directions}
+    \item Estimated gains from adjusting release targets are \textbf{small} (about 0--2\%)
+\end{itemize}
+
+\vspace{0.4em}
+\textbf{\underline{Bottom line:}} Elite shooters should optimize their \textbf{ideal shot release} around their own \textbf{execution variability}.
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.5\linewidth]{random_steph.png}
+\end{figure}
+
+\vspace{-0.5em}
+\tiny
+\centering
+Stephen Curry vs. Justin Holiday, 2021-22 season. Source: NBA/Getty Images
+
+\end{frame}
+
+\section*{}
+
+\begin{frame}{References}
+
+    \footnotesize
+    \begin{itemize}
+        \item Cabarkapa, D., Fry, A. C., Mosier, E. M., \& Cabarkapa, D. V. (2022). Relationship between bench press strength and shot release kinematics in male basketball players. \textit{Sports}, \textit{10}(12), 199.
+
+        \item Hamilton, G. R., \& Reinschmidt, C. (1997). Optimal trajectory for the basketball free throw. \textit{Journal of Sports Sciences}, \textit{15}(5), 491-504.
+
+        \item Seward, C. (2018). NBA player tracking data. \textit{Kaggle Dataset}. Retrieved from https://www.kaggle.com/datasets/dansbecker/nba-shot-logs
+
+        \item Shah, R. (2016). Quantifying shot quality in the NBA. MIT Sloan Sports Analytics Conference.
+
+        \item Slegers, N., Elert, B., Devine, K., \& Crawley, T. (2022). Player-specific shot release parameter optimization in basketball. \textit{Sports Engineering}, \textit{25}(1), 1-12.
+    \end{itemize}
+
+\end{frame}
+
+\begin{frame}{References}
+
+    \footnotesize
+    \begin{itemize}
+        \item Daly-Grafstein, D., \& Bornn, L. (2019). Decomposing the NBA shotmaking skill. \textit{Journal of Quantitative Analysis in Sports}, \textit{15}(2), 85-98.
+
+        \item Daly-Grafstein, D., \& Bornn, L. (2021). NBA shot quality modeling using tracking data. \textit{MIT Sloan Sports Analytics Conference}.
+
+        \item Nakano, N., Sakura, T., Ueda, K., Omura, L., Kimura, A., Iino, Y., ... \& Fukashiro, S. (2020). Evaluation of 3D markerless motion capture accuracy using OpenPose with multiple video cameras. \textit{Frontiers in Sports and Active Living}, \textit{2}, 50.
+    \end{itemize}
+
+\end{frame}
+
+\begin{frame}
+\centering
+\Huge Thank You!
+
+\vspace{2em}
+
+\Large Questions?
+
+\vspace{1.5em}
+
+\normalsize
+Contact us:
+\begin{itemize}
+    \item Monica Liu: \texttt{zl115@rice.edu}
+    \item Aaron Wu: \texttt{aw80@rice.edu}
+    \item Andrew Sun: \texttt{acs22@rice.edu}
+\end{itemize}
+
+\end{frame}
+
+\section*{Supplemental}
+
+\begin{frame}{Stage 5: Optimal Release Targets}
+
+\small
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.9\linewidth]{pipeline.png}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+
+    % Top row: distributions
+    \begin{minipage}{0.3\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{curr_final.png}
+    \end{minipage}
+    \hfill
+    \begin{minipage}{0.3\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{harden_final.png}
+    \end{minipage}
+    \hfill
+    \begin{minipage}{0.3\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{kobe_final.png}
+    \end{minipage}
+\end{figure}
+\end{frame}
+
+\begin{frame}{Statistical Tests (ANOVA)}
+
+\small
+Classified shots using 3D Mahalanobis distance: $d^2 = (R - \mu)^\top \Sigma^{-1} (R - \mu)$
+\begin{itemize}
+    \item Within 50\% ellipse: $d^2 \leq 2.37$
+    \item 50-90\% range: $2.37 < d^2 \leq 6.25$
+    \item Outside 90\%: $d^2 > 6.25$
+\end{itemize}
+
+\vspace{0.4em}
+
+\textbf{Results (One-way ANOVA):}
+
+\vspace{0.3em}
+
+\begin{table}[h]
+\centering
+\scriptsize
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Player} & \textbf{n (50\%)} & \textbf{n (50-90\%)} & \textbf{n (>90\%)} & \textbf{F-stat} & \textbf{p-value} \\
+\midrule
+Curry   & 249 (83.6\%) & 18 (6.0\%)  & 31 (10.4\%) & 2.22 & 0.111 \\
+Harden  & 127 (90.1\%) & 4 (2.8\%)   & 10 (7.1\%)  & 0.37 & 0.689 \\
+Kobe    & 140 (80.0\%) & 19 (10.9\%) & 16 (9.1\%)  & 0.27 & 0.763 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\vspace{0.3em}
+
+\textbf{Conclusion:} No significant differences (p > 0.05). Ellipse size reflects \textit{overall} defensive context, not shot-by-shot variations.
+
+\end{frame}
+
+\begin{frame}{XGBoost Methodology}
+
+\textbf{Why XGBoost for Shot Success Modeling?}
+
+\vspace{0.5em}
+
+\begin{columns}
+\begin{column}{0.48\textwidth}
+\small
+\textbf{Advantages:}
+\begin{itemize}
+    \item Captures nonlinear relationships between release features and shot success
+    \item Naturally handles feature interactions (e.g., angle $\times$ distance, speed $\times$ height)
+    \item Built-in regularization prevents overfitting on modest sample sizes
+    \item Produces smooth, differentiable probability surfaces
+\end{itemize}
+\end{column}
+\begin{column}{0.48\textwidth}
+\small
+\textbf{Why Not Simpler Alternatives?}
+\begin{itemize}
+    \item \textbf{Logistic Regression:} Assumes linear relationships; cannot capture complex interactions without manual feature engineering
+    \item \textbf{Random Forest:} Less smooth predictions; harder to extract gradients for optimization
+    \item \textbf{Neural Networks:} Requires more data; interpretability challenges
+\end{itemize}
+
+\end{column}
+\end{columns}
+
+\end{frame}
+
+\begin{frame}{Model Diagnostics: Normality}
+
+\begin{columns}
+\begin{column}{0.55\textwidth}
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth]{qq.png}
+\end{figure}
+\end{column}
+\begin{column}{0.43\textwidth}
+\begin{itemize}
+    \item MVN assumption well-supported
+    \item Curry: mild tail deviations
+    \item Harden \& Bryant: excellent fit
+\end{itemize}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+\begin{frame}{Model Diagnostics: Heteroscedasticity}
+
+\begin{columns}
+\begin{column}{0.55\textwidth}
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth]{hetero.png}
+\end{figure}
+\end{column}
+\begin{column}{0.43\textwidth}
+\begin{itemize}
+    \item Trends remain flat around zero
+    \item No systematic patterns $\rightarrow$ constant covariance assumption reasonable
+\end{itemize}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+\begin{frame}{Stage 4: Defensive Context}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.7\linewidth]{defense_context_single.png}
+\end{figure}
+
+\footnotesize
+\begin{itemize}
+    \item \textbf{\textcolor[HTML]{ffc300}{Curry:}} Most space (6.5 ft avg) $\rightarrow$ largest ellipse
+    \item \textbf{\textcolor[HTML]{e4004c}{Harden:}} Tightest defense (5.4 ft avg) $\rightarrow$ smallest ellipse
+    \item \textbf{\textcolor[HTML]{743f99}{Kobe:}} Moderate (5.8 ft avg) $\rightarrow$ medium ellipse
+\end{itemize}
+
+\vspace{0.3em}
+\textbf{Interpretation:} Tight defense constrains execution to narrow parameter window; open defense permits flexible mechanics across situations
+
+\end{frame}
+
+\begin{frame}{Stage 4: Defensive Pressure}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\linewidth]{ellipse_defense_markers.png}
+\end{figure}
+
+\textbf{Finding:} No significant difference in defender distance across ellipse regions. Ellipse size reflects overall defensive context, not shot-by-shot variations
+
+\end{frame}
+
+\end{document}
